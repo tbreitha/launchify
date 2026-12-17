@@ -124,9 +124,33 @@ class LauncherActivity : ComponentActivity() {
 
     /** Widget aus dem Nova-Import, das gerade angelegt wird (genaue Position). */
     private var importing: NovaImport.PendingWidget? = null
+    /** Ziel-Platz im Dock für das nächste Widget bzw. die nächste Verknüpfung (null = Startseite). */
+    private var pendingDockSlot: Int? = null
 
-    fun pickWidget(info: AppWidgetProviderInfo, page: Int, cellW: Float, cellH: Float) {
+    /** Verknüpfungs-Widget (z. B. Direktwahl aus Kontakte): Einstellungsseite der App öffnen, Ergebnis anheften. */
+    fun pickShortcutConfig(info: android.content.pm.LauncherActivityInfo, page: Int, dockSlot: Int?) {
+        pendingPage = page
+        pendingDockSlot = dockSlot
+        val la = getSystemService(android.content.pm.LauncherApps::class.java)
+        runCatching {
+            val sender = la.getShortcutConfigActivityIntent(info) ?: error("keine Einstellungsseite")
+            @Suppress("DEPRECATION") startIntentSenderForResult(sender, REQ_SHORTCUT, null, 0, 0, 0)
+        }.onFailure { Toast.makeText(this, "Verknüpfung nicht möglich: ${it.message}", Toast.LENGTH_LONG).show() }
+    }
+
+    private fun acceptPinned(data: Intent?) {
+        val la = getSystemService(android.content.pm.LauncherApps::class.java)
+        val req = data?.let { runCatching { la.getPinItemRequest(it) }.getOrNull() } ?: return
+        if (req.requestType != android.content.pm.LauncherApps.PinItemRequest.REQUEST_TYPE_SHORTCUT || !req.isValid) return
+        val si = req.shortcutInfo ?: return
+        if (!runCatching { req.accept() }.getOrDefault(false)) return
+        Layout.addShortcut(si.`package`, si.id, (si.shortLabel ?: si.longLabel ?: "").toString(), pendingPage, pendingDockSlot)
+        pendingDockSlot = null
+    }
+
+    fun pickWidget(info: AppWidgetProviderInfo, page: Int, cellW: Float, cellH: Float, dockSlot: Int? = null) {
         importing = null
+        pendingDockSlot = dockSlot
         pendingPage = page
         pendingCellW = cellW
         pendingCellH = cellH
@@ -191,6 +215,12 @@ class LauncherActivity : ComponentActivity() {
             return
         }
         val (cw, ch) = Widgets.cellSpan(this, info, pendingCellW, pendingCellH)
+        val slot = pendingDockSlot
+        pendingDockSlot = null
+        if (slot != null) {
+            if (cw <= 1 && ch <= 1 && Layout.addWidgetToDock(id, slot)) { pendingWidget = -1; return }
+            Toast.makeText(this, "Ins Dock passen nur Widgets mit 1 × 1 – kommt auf die Startseite", Toast.LENGTH_LONG).show()
+        }
         if (!Layout.addWidget(id, pendingPage, cw * Layout.U, ch * Layout.U)) {
             Toast.makeText(this, "Kein Platz für das Widget ($cw × $ch) – Startseite hinzufügen oder Platz schaffen", Toast.LENGTH_LONG).show()
             Widgets.delete(id)
@@ -229,6 +259,7 @@ class LauncherActivity : ComponentActivity() {
         when (requestCode) {
             REQ_BIND -> if (resultCode == RESULT_OK && pendingWidget >= 0) configureOrPlace(pendingWidget) else cancelWidget()
             REQ_CONFIGURE -> if (resultCode == RESULT_OK && pendingWidget >= 0) place(pendingWidget) else cancelWidget()
+            REQ_SHORTCUT -> if (resultCode == RESULT_OK) acceptPinned(data) else pendingDockSlot = null
         }
     }
 
@@ -263,6 +294,7 @@ class LauncherActivity : ComponentActivity() {
         var folder by remember { mutableStateOf<Item?>(null) }
         var homeMenu by remember { mutableStateOf(false) }
         var picker by remember { mutableStateOf(false) }
+        var pickerDock by remember { mutableStateOf<Int?>(null) }
         var widgetMenu by remember { mutableStateOf<Item?>(null) }
         var resize by remember { mutableStateOf<Item?>(null) }
         var editItem by remember { mutableStateOf<Item?>(null) }
@@ -562,6 +594,13 @@ class LauncherActivity : ComponentActivity() {
                                 onWidgetLongPress = { w -> widgetMenu = Layout.items.value.firstOrNull { it.id == w.id } ?: w },
                                 resizeId = resize?.id,
                                 onResizeDone = { resize = null },
+                                onResizeDropRoot = { w, root ->
+                                    val dock = geometry.dock
+                                    if (settings.dockSize > 0 && dock.contains(root) && w.w <= Layout.U && w.h <= Layout.U) {
+                                        val slot = geometry.dockPage * settings.dockSize + ((root.x - dock.left) / (dock.width / settings.dockSize)).toInt().coerceIn(0, settings.dockSize - 1)
+                                        if (Layout.move(w.id, Item.DOCK, slot, 0)) { resize = null; true } else false
+                                    } else false
+                                },
                                 modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = settings.sidePadding.dp),
                             )
                         }
@@ -586,6 +625,8 @@ class LauncherActivity : ComponentActivity() {
                     Dock(
                         items, settings, drag, geometry, onTap, ::drop, Modifier.padding(horizontal = 8.dp),
                         onLockedLongPress = { it2 -> menuItem = it2; menuApp = it2.app?.let { k -> Apps.find(k) } },
+                        onEmptyLongPress = { slot -> if (!settings.desktopLock) { pickerDock = slot; picker = true } },
+                        onWidgetLongPress = { w -> widgetMenu = Layout.items.value.firstOrNull { it.id == w.id } ?: w },
                     )
                 }
             }
@@ -668,10 +709,13 @@ class LauncherActivity : ComponentActivity() {
                 val cellW = with(density) { ((g?.width ?: 1000f) / settings.columns).toDp().value }
                 val cellH = with(density) { ((g?.height ?: 1600f) / settings.rows).toDp().value }
                 pendingCellW = cellW; pendingCellH = cellH
-                WidgetPicker(cellW, cellH, onDismiss = { picker = false }) { info ->
-                    picker = false
-                    pickWidget(info, currentHome, cellW, cellH)
-                }
+                val slot = pickerDock
+                WidgetPicker(
+                    cellW, cellH, title = if (slot != null) "Fürs Dock" else "Widgets",
+                    onDismiss = { picker = false; pickerDock = null },
+                    onPick = { info -> picker = false; pickerDock = null; pickWidget(info, currentHome, cellW, cellH, slot) },
+                    onPickShortcut = { info -> picker = false; pickerDock = null; pickShortcutConfig(info, currentHome, slot) },
+                )
             }
         }
     }
@@ -696,6 +740,7 @@ class LauncherActivity : ComponentActivity() {
         private const val REQ_BIND = 11
         private const val REQ_CONFIGURE = 12
         private const val REQ_RECONFIGURE = 13
+        private const val REQ_SHORTCUT = 14
     }
 }
 

@@ -328,6 +328,7 @@ fun HomeGridPage(
     resizeId: Long?,
     onResizeDone: () -> Unit,
     onLockedLongPress: (Item) -> Unit = {},
+    onResizeDropRoot: (Item, Offset) -> Boolean = { _, _ -> false },
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier.onGloballyPositioned { geometry.grids[page] = it.boundsInRoot() }) {
@@ -363,7 +364,7 @@ fun HomeGridPage(
             }
         }
         onPage.firstOrNull { it.id == resizeId && it.kind == Kind.WIDGET }?.let { w ->
-            ResizeFrame(w, settings, unitW, unitH, onResizeDone)
+            ResizeFrame(w, settings, unitW, unitH, onResizeDone, onResizeDropRoot)
         }
     }
 }
@@ -378,6 +379,8 @@ fun Dock(
     onDrop: () -> Unit,
     modifier: Modifier = Modifier,
     onLockedLongPress: (Item) -> Unit = {},
+    onEmptyLongPress: (Int) -> Unit = {},
+    onWidgetLongPress: (Item) -> Unit = {},
 ) {
     if (settings.dockSize == 0) return
     val bg = if (settings.dockBackground) Modifier.clip(RoundedCornerShape(24.dp)).background(Color.Black.copy(alpha = settings.dockBgOpacity)) else Modifier
@@ -391,8 +394,17 @@ fun Dock(
                 for (i in 0 until settings.dockSize) {
                     val x = p * settings.dockSize + i
                     val item = items.firstOrNull { it.page == Item.DOCK && it.x == x }
-                    Box(Modifier.size(slot, height), contentAlignment = Alignment.Center) {
-                        if (item != null) ItemView(item, iconSize, settings.dockLabels, drag, onTap, onDrop, Modifier.fillMaxSize(), settings, onLockedLongPress)
+                    Box(
+                        Modifier.size(slot, height).then(
+                            if (item == null) Modifier.pointerInput(x) { detectTapGestures(onLongPress = { onEmptyLongPress(x) }) } else Modifier,
+                        ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        when {
+                            item == null -> {}
+                            item.kind == Kind.WIDGET -> WidgetView(item, slot.value, height.value, onWidgetLongPress, Modifier.fillMaxSize().padding(2.dp))
+                            else -> ItemView(item, iconSize, settings.dockLabels, drag, onTap, onDrop, Modifier.fillMaxSize(), settings, onLockedLongPress)
+                        }
                     }
                 }
             }
@@ -455,7 +467,8 @@ fun DragGhost(drag: DragState) {
  * Rastet auf halbe (Feinraster) bzw. ganze Zellen ein; Tippen daneben beendet.
  */
 @Composable
-fun ResizeFrame(item: Item, settings: Settings, unitW: Dp, unitH: Dp, onDone: () -> Unit) {
+fun ResizeFrame(item: Item, settings: Settings, unitW: Dp, unitH: Dp, onDone: () -> Unit, onDropRoot: (Item, Offset) -> Boolean = { _, _ -> false }) {
+    var frameRoot by remember { mutableStateOf(Offset.Zero) }
     val density = LocalDensity.current
     val step = if (settings.subgrid) 1 else Layout.U
     val maxX = settings.columns * Layout.U
@@ -479,16 +492,19 @@ fun ResizeFrame(item: Item, settings: Settings, unitW: Dp, unitH: Dp, onDone: ()
             .size(unitW * w, unitH * h)
             .border(2.dp, accent, RoundedCornerShape(12.dp))
             .background(Color(0x228AB4F8), RoundedCornerShape(12.dp))
+            .onGloballyPositioned { frameRoot = it.positionInRoot() }
             .pointerInput(item.id, "move") {
                 var sx = 0f; var sy = 0f; var ox = 0; var oy = 0
+                var finger = Offset.Zero
                 detectDragGestures(
-                    onDragStart = { sx = 0f; sy = 0f; ox = x; oy = y },
+                    onDragStart = { o -> sx = 0f; sy = 0f; ox = x; oy = y; finger = frameRoot + o },
                     onDrag = { c, d ->
-                        c.consume(); sx += d.x; sy += d.y
+                        c.consume(); sx += d.x; sy += d.y; finger += d
                         x = (ox + snap(sx, uw)).coerceIn(0, maxX - w)
                         y = (oy + snap(sy, uh)).coerceIn(0, maxY - h)
                     },
-                    onDragEnd = { commit() },
+                    // kleine Widgets lassen sich ins Dock ziehen
+                    onDragEnd = { if (!onDropRoot(item.copy(w = w, h = h), finger)) commit() },
                 )
             },
     ) {

@@ -64,4 +64,26 @@ object IconShapes {
         }
         return bmp
     }
+
+    /**
+     * Fertiges (oft rundes) Bild in die Symbolform bringen – z. B. Kontaktfotos von Verknüpfungen. Ein rundes Bild wird
+     * so vergrößert, dass es die Form ganz füllt. Bei „Wie das System“ abgerundetes Quadrat wie die übrigen Symbole.
+     */
+    fun reshape(drawable: Drawable, px: Int, shape: String): Bitmap {
+        if (drawable is AdaptiveIconDrawable) return render(drawable, px, if (shape == "system") "rounded" else shape)
+        val src = drawable.toBitmap(px, px, Bitmap.Config.ARGB_8888)
+        val clip = path(if (shape == "system") "rounded" else shape, px.toFloat()) ?: return src
+        // Ecken durchsichtig -> rundes Bild: um √2 vergrößern, damit das Motiv die Form ausfüllt
+        val inset = (px * 0.06f).toInt()
+        val corners = listOf(src.getPixel(inset, inset), src.getPixel(px - 1 - inset, inset), src.getPixel(inset, px - 1 - inset), src.getPixel(px - 1 - inset, px - 1 - inset))
+        val round = corners.all { android.graphics.Color.alpha(it) < 40 }
+        val out = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        c.clipPath(clip)
+        val scale = if (round) 1.42f else 1f
+        val size = px * scale
+        val off = (px - size) / 2
+        c.drawBitmap(src, null, RectF(off, off, off + size, off + size), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.ANTI_ALIAS_FLAG))
+        return out
+    }
 }

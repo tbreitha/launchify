@@ -51,7 +51,7 @@ object Shortcuts {
         val px = (context.resources.displayMetrics.density * 72).toInt().coerceIn(96, 256)
         // Gewählte Symbolform auch für Verknüpfungen (sonst Systemform, auf dem Pixel rund)
         val bmp = info?.let { runCatching { la(context).getShortcutIconDrawable(it, context.resources.displayMetrics.densityDpi) }.getOrNull() }
-            ?.let { IconShapes.render(it, px, Prefs.settings.value.iconShape).asImageBitmap() }
+            ?.let { IconShapes.reshape(it, px, Prefs.settings.value.iconShape).asImageBitmap() }
             ?: Apps.apps.value.firstOrNull { it.packageName == pkg }?.let { Apps.icon(it) }
             ?: return null
         if (info != null) icons[key] = bmp

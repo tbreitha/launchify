@@ -23,7 +23,13 @@ Sister projects: [Musify – internet radio for Android Auto](https://github.com
   (e.g. “new message”), pinned shortcuts such as a contact or ChatGPT voice mode. **Edit** name and icon: suggestions from
   every installed icon pack, a whole pack with search, or another app's icon.
 - **Widgets:** add, configure, **resize with a frame and four handles**, move, “fill” (edge to edge) – overlapping
-  allowed as in Nova.
+  allowed as in Nova. Shortcut widgets such as **direct dial / direct message** for contacts, also straight into the
+  dock (long press a free dock slot); 1×1 widgets fit into the dock too.
+- **Live wallpapers:** **3D starry sky**, **weather** (rain, snow, clouds, fog, thunderstorm, sun – from Open-Meteo or
+  your Home Assistant), **landscape** by time of day, flowing **gradients**, **your own picture in 3D** (also animated
+  GIFs) or a **video** loop – all with depth when you tilt the phone, paused while not visible. Pictures from the
+  gallery, from a web address, from an online search (Wallhaven, safe for work) or Bing's pictures of the week, set as
+  3D picture or as fixed wallpaper for home/lock screen.
 - **Look:** icon packs (ADW/Nova format), **icon shape** for adaptive icons (circle, squircle, rounded square, square,
   teardrop), icon and label size, label font and shadow, dock background, drawer columns/opacity, hidden apps.
 - **Gestures:** swipe up, swipe down, double tap and the home button can each open the app drawer, notifications,
@@ -62,7 +68,13 @@ Schritt übernehmen.
   beim langen Drücken, angeheftete Verknüpfungen (z. B. Kontakt, ChatGPT-Sprachmodus). **Bearbeiten** von Name und
   Symbol: Vorschläge aus allen installierten Symbolpaketen, ganzes Paket mit Suche oder das Symbol einer anderen App.
 - **Widgets:** hinzufügen, einstellen, **Größe ändern mit Rahmen und vier Griffpunkten**, verschieben, „Füllung“ (bis
-  an den Rand); Überlappen erlaubt wie in Nova.
+  an den Rand); Überlappen erlaubt wie in Nova. Verknüpfungs-Widgets wie **Direktwahl/Direktnachricht** für Kontakte,
+  auch direkt ins Dock (lange auf einen freien Dock-Platz drücken); 1×1-Widgets passen ebenfalls ins Dock.
+- **Live-Hintergründe:** **Sternenhimmel 3D**, **Wetter** (Regen, Schnee, Wolken, Nebel, Gewitter, Sonne – von Open-Meteo
+  oder aus Home Assistant), **Landschaft** nach Tageszeit, fließende **Farbverläufe**, **eigenes Bild in 3D** (auch
+  animierte GIFs) oder ein **Video** – alles mit Tiefenwirkung beim Kippen, pausiert, solange nicht sichtbar. Bilder aus
+  der Galerie, von einer Adresse, aus der Online-Suche (Wallhaven, jugendfrei) oder die Bing-Bilder der Woche – als
+  3D-Bild oder fest für Start- und Sperrbildschirm.
 - **Aussehen:** Symbolpakete (ADW-/Nova-Format), **Symbolform** für adaptive Symbole (Kreis, Squircle, abgerundetes
   Quadrat, Quadrat, Tropfen), Größe von Symbolen und Schrift, Schriftart und Schatten, Dock-Hintergrund, Spalten und
   Deckkraft der App-Schublade, **Apps ausblenden**.

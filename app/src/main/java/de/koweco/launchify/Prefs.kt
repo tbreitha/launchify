@@ -70,6 +70,20 @@ data class Settings(
     val theme: String = "system",
     val hideStatusBar: Boolean = false,
     val lockPortrait: Boolean = false,
+    // ---- Hintergrund (Live-Hintergrund von Launchify) ----
+    /** system (fest), stars, weather, landscape, gradient, image, video */
+    val wpMode: String = "stars",
+    /** Stärke der Tiefenwirkung beim Kippen (0 = aus). */
+    val wpParallax: Float = 0.6f,
+    val wpPalette: String = "aurora",
+    /** Zähler: neues Bild/Video geladen -> Hintergrund lädt neu. */
+    val wpImageVersion: Int = 0,
+    /** Wetterquelle: openmeteo oder ha */
+    val weatherSource: String = "openmeteo",
+    val weatherCity: String = "",
+    val weatherLat: Double = 0.0,
+    val weatherLon: Double = 0.0,
+    val haWeatherEntity: String = "",
 ) {
     val searchBar: Boolean get() = searchBarPos != "none"
 
@@ -91,6 +105,9 @@ data class Settings(
         put("gestureDoubleTap", gestureDoubleTap); put("gestureHome", gestureHome)
         put("badges", badges); put("newsPage", newsPage); put("haPage", haPage); put("haFirst", haFirst)
         put("theme", theme); put("hideStatusBar", hideStatusBar); put("lockPortrait", lockPortrait)
+        put("wpMode", wpMode); put("wpParallax", wpParallax.toDouble()); put("wpPalette", wpPalette); put("wpImageVersion", wpImageVersion)
+        put("weatherSource", weatherSource); put("weatherCity", weatherCity); put("weatherLat", weatherLat); put("weatherLon", weatherLon)
+        put("haWeatherEntity", haWeatherEntity)
     }
 
     /** Werte in erlaubte Bereiche bringen. */
@@ -102,7 +119,7 @@ data class Settings(
         dockBgOpacity = dockBgOpacity.coerceIn(0f, 1f),
         drawerColumns = drawerColumns.coerceIn(3, 7), drawerIconScale = drawerIconScale.coerceIn(0.5f, 1.5f),
         drawerOpacity = drawerOpacity.coerceIn(0.3f, 1f), folderColumns = folderColumns.coerceIn(3, 6),
-        folderOpacity = folderOpacity.coerceIn(0.3f, 1f),
+        folderOpacity = folderOpacity.coerceIn(0.3f, 1f), wpParallax = wpParallax.coerceIn(0f, 1f),
     )
 
     companion object {
@@ -129,6 +146,11 @@ data class Settings(
             badges = o.optString("badges", d.badges), newsPage = o.optBoolean("newsPage", d.newsPage), haPage = o.optBoolean("haPage", d.haPage),
             haFirst = o.optBoolean("haFirst", d.haFirst), theme = o.optString("theme", d.theme),
             hideStatusBar = o.optBoolean("hideStatusBar", d.hideStatusBar), lockPortrait = o.optBoolean("lockPortrait", d.lockPortrait),
+            wpMode = o.optString("wpMode", d.wpMode), wpParallax = o.optDouble("wpParallax", d.wpParallax.toDouble()).toFloat(),
+            wpPalette = o.optString("wpPalette", d.wpPalette), wpImageVersion = o.optInt("wpImageVersion", d.wpImageVersion),
+            weatherSource = o.optString("weatherSource", d.weatherSource), weatherCity = o.optString("weatherCity", d.weatherCity),
+            weatherLat = o.optDouble("weatherLat", d.weatherLat), weatherLon = o.optDouble("weatherLon", d.weatherLon),
+            haWeatherEntity = o.optString("haWeatherEntity", d.haWeatherEntity),
         ).clamped()
     }
 }

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -62,6 +63,7 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.ViewCarousel
+import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.lightColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -121,6 +123,29 @@ class SettingsActivity : ComponentActivity() {
         }.start()
     }
 
+    private val pickImage = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        uri ?: return@registerForActivityResult
+        status = "Übernehme Bild …"
+        Thread {
+            val r = runCatching { WallpaperStore.importUri(this, uri) }
+            runOnUiThread { status = r.fold({ "Bild übernommen – unten fest setzen oder als 3D-Bild verwenden." }, { "Fehler: ${it.message}" }) }
+        }.start()
+    }
+
+    private val pickVideo = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        uri ?: return@registerForActivityResult
+        status = "Übernehme Video …"
+        Thread {
+            val r = runCatching { WallpaperStore.importUri(this, uri, video = true) }
+            runOnUiThread {
+                r.onSuccess {
+                    Prefs.update { it.copy(wpMode = "video") }; status = "Video übernommen."
+                    if (!WallpaperStore.liveActive(this)) activateLive()
+                }.onFailure { status = "Fehler: ${it.message}" }
+            }
+        }.start()
+    }
+
     private val createBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri ?: return@registerForActivityResult
         status = runCatching { Backup.export(this, uri) }.fold({ "Sicherung gespeichert." }, { "Sichern fehlgeschlagen: ${it.message}" })
@@ -166,6 +191,7 @@ class SettingsActivity : ComponentActivity() {
 
     private val sections = listOf(
         Section("home", "Startbildschirm", "Raster, Seiten, Ränder, Suchleiste, Sperre", Icons.Outlined.GridView),
+        Section("wallpaper", "Hintergrund", "3D-Sternenhimmel, Wetter, Landschaft, eigenes Bild, Video", Icons.Outlined.Wallpaper),
         Section("icons", "Symbole & Beschriftung", "Symbolpaket, Form, Größe, Schrift", Icons.Outlined.Palette),
         Section("dock", "Dock", "Plätze, Seiten, Größe, Hintergrund", Icons.Outlined.Dock),
         Section("drawer", "App-Schublade", "Spalten, Aussehen, ausgeblendete Apps", Icons.Outlined.Apps),
@@ -181,7 +207,7 @@ class SettingsActivity : ComponentActivity() {
     @Composable
     private fun Screen(s: Settings) {
         @Suppress("UNUSED_EXPRESSION") refresh
-        var page by rememberSaveable { mutableStateOf("main") }
+        var page by rememberSaveable { mutableStateOf(intent.getStringExtra("page") ?: "main") }
         var sub by rememberSaveable { mutableStateOf<String?>(null) }
         BackHandler(page != "main") { if (sub != null) sub = null else page = "main" }
         val title = sections.firstOrNull { it.key == page }?.title ?: "Launchify"
@@ -198,6 +224,7 @@ class SettingsActivity : ComponentActivity() {
                 when (page) {
                     "main" -> mainPage { page = it }
                     "home" -> homePage(s)
+                    "wallpaper" -> if (sub == "search") wallpaperSearch() else wallpaperPage(s) { sub = it }
                     "icons" -> iconsPage(s)
                     "dock" -> dockPage(s)
                     "drawer" -> if (sub == "hidden") hiddenAppsPage(s) else drawerPage(s) { sub = "hidden" }
@@ -244,6 +271,233 @@ class SettingsActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private val wpModes = listOf(
+        "system" to ("Fest (System)" to "Dein normales Hintergrundbild aus der Android-Auswahl"),
+        "stars" to ("Sternenhimmel 3D" to "Funkelnde Sterne in drei Tiefen, Sternschnuppen"),
+        "weather" to ("Wetter" to "Regen, Schnee, Wolken, Nebel, Gewitter oder Sonne – je nach aktuellem Wetter"),
+        "landscape" to ("Landschaft" to "Bergschichten und Wolken, Farben nach Tageszeit"),
+        "gradient" to ("Farbverlauf" to "Langsam fließende Farben"),
+        "image" to ("Eigenes Bild 3D" to "Foto aus Galerie oder Netz, bewegt sich beim Kippen; GIFs animiert"),
+        "video" to ("Video" to "Eigenes Video als stumme Endlosschleife"),
+    )
+
+    private fun LazyListScope.wallpaperPage(s: Settings, openSub: (String) -> Unit) {
+        item {
+            val live = WallpaperStore.liveActive(this@SettingsActivity)
+            if (s.wpMode != "system" && !live) Card {
+                Title("Live-Hintergrund ist noch nicht aktiv")
+                Sub("Damit die gewählte Art auf dem Startbildschirm erscheint, einmal festlegen: im Android-Fenster „Hintergrund festlegen“ antippen.")
+                TextButton({ activateLive() }) { Text("Jetzt aktivieren") }
+            }
+            Card {
+                Header("Art")
+                val choose: (String) -> Unit = { k ->
+                    Prefs.update { it.copy(wpMode = k) }
+                    if (k == "system" && WallpaperStore.liveActive(this@SettingsActivity)) backToStatic()
+                    // Bewegte Art gewählt, Live-Hintergrund aber noch nicht aktiv -> gleich das Android-Fenster zum Festlegen
+                    else if (k != "system" && k != "video" && k != "image" && !WallpaperStore.liveActive(this@SettingsActivity)) activateLive()
+                }
+                wpModes.forEach { (k, v) ->
+                    Row(Modifier.fillMaxWidth().clickable { choose(k) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(s.wpMode == k, { choose(k) }, colors = RadioButtonDefaults.colors(selectedColor = p.accent))
+                        Column(Modifier.weight(1f)) {
+                            Text(v.first, color = p.text, fontSize = 15.sp)
+                            Text(v.second, color = p.sub, fontSize = 12.sp)
+                        }
+                    }
+                }
+                if (s.wpMode == "system") {
+                    TextButton({ SystemActions.setWallpaper(this@SettingsActivity) }) { Text("Android-Hintergrundauswahl öffnen") }
+                } else if (!live) {
+                    Sub("Der Live-Hintergrund von Launchify ist noch nicht aktiv. Im folgenden Fenster „Hintergrund festlegen“ antippen (Startbildschirm oder beide).")
+                    TextButton({ activateLive() }) { Text("Live-Hintergrund aktivieren") }
+                } else Sub("Live-Hintergrund aktiv – Änderungen wirken sofort.")
+            }
+        }
+        if (s.wpMode != "system" && s.wpMode != "video") item {
+            Card {
+                Header("Bewegung")
+                Percent("Tiefenwirkung beim Kippen", s.wpParallax, 0f..1f) { v -> Prefs.update { it.copy(wpParallax = v) } }
+                Sub("0 % = aus (spart etwas Akku). Alles Bewegte läuft nur, solange der Startbildschirm zu sehen ist.")
+            }
+        }
+        if (s.wpMode == "gradient") item {
+            Card {
+                Header("Farben")
+                listOf("aurora" to "Polarlicht", "sunset" to "Sonnenuntergang", "ocean" to "Ozean", "forest" to "Wald", "mono" to "Grau").forEach { (k, l) ->
+                    Radio(l, s.wpPalette == k) { Prefs.update { it.copy(wpPalette = k) } }
+                }
+            }
+        }
+        if (s.wpMode == "weather") item {
+            var city by remember { mutableStateOf(s.weatherCity) }
+            var entity by remember { mutableStateOf(s.haWeatherEntity) }
+            var token by remember { mutableStateOf(Prefs.string("ha_token") ?: "") }
+            var msg by remember { mutableStateOf<String?>(null) }
+            Card {
+                Header("Wetterdaten")
+                Choice("Quelle", s.weatherSource, listOf("openmeteo" to "Open-Meteo", "ha" to "Home Assistant")) { v -> Prefs.update { it.copy(weatherSource = v) } }
+                if (s.weatherSource == "openmeteo") {
+                    OutlinedTextField(city, { city = it }, label = { Text("Ort (z. B. Frankfurt)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        colors = TextFieldDefaults.outlinedTextFieldColors(textColor = p.text))
+                    TextButton({
+                        msg = "Suche …"
+                        Thread {
+                            val r = runCatching { Weather.geocode(city) }
+                            runOnUiThread {
+                                val g = r.getOrNull()
+                                if (g == null) msg = "Ort nicht gefunden" else {
+                                    Prefs.update { it.copy(weatherCity = g.first, weatherLat = g.second, weatherLon = g.third) }
+                                    city = g.first; msg = "Gespeichert: ${g.first}"; Weather.forceRefresh(this@SettingsActivity)
+                                }
+                            }
+                        }.start()
+                    }) { Text("Ort übernehmen") }
+                    Sub("Open-Meteo: frei, ohne Konto; es wird nur der Ort abgefragt, kein Standort des Handys.")
+                } else {
+                    OutlinedTextField(entity, { entity = it }, label = { Text("Wetter-Element (z. B. weather.forecast_home)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        colors = TextFieldDefaults.outlinedTextFieldColors(textColor = p.text))
+                    OutlinedTextField(token, { token = it }, label = { Text("Langlebiger Zugangsschlüssel") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        colors = TextFieldDefaults.outlinedTextFieldColors(textColor = p.text))
+                    TextButton({
+                        Prefs.update { it.copy(haWeatherEntity = entity.trim()) }
+                        Prefs.putString("ha_token", token.trim())
+                        Weather.forceRefresh(this@SettingsActivity); msg = "Gespeichert"
+                    }) { Text("Speichern") }
+                    Sub("Adresse aus „News & Home Assistant“. Den Schlüssel erstellst du in Home Assistant unter Profil → Sicherheit → Langlebige Zugangs-Token. Er bleibt nur auf dem Handy und kommt nicht in die Sicherungsdatei.")
+                }
+                msg?.let { Sub(it) }
+                Sub("Aktuell: ${Weather.kind}${if (Weather.isDay) ", Tag" else ", Nacht"}")
+            }
+        }
+        if (s.wpMode == "video") item {
+            Card {
+                Header("Video")
+                Sub(if (WallpaperStore.hasVideo(this@SettingsActivity)) "Ein Video ist geladen." else "Noch kein Video geladen.")
+                TextButton({ pickVideo.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }) { Text("Video aus der Galerie wählen") }
+            }
+        }
+        item {
+            var url by remember { mutableStateOf("") }
+            Card {
+                Header("Bilder")
+                Sub(if (WallpaperStore.hasImage(this@SettingsActivity)) "Ein Bild ist geladen (für „Eigenes Bild 3D“ oder zum festen Setzen)." else "Noch kein Bild geladen.")
+                Row {
+                    TextButton({ pickImage.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("Aus der Galerie") }
+                    TextButton({ openSub("search") }) { Text("Online suchen") }
+                }
+                OutlinedTextField(url, { url = it }, label = { Text("Bildadresse aus dem Netz") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    colors = TextFieldDefaults.outlinedTextFieldColors(textColor = p.text))
+                TextButton({ if (url.isNotBlank()) loadUrl(url.trim()) }) { Text("Bild laden") }
+                if (WallpaperStore.hasImage(this@SettingsActivity)) {
+                    Header("Geladenes Bild verwenden")
+                    Row {
+                        TextButton({ useImage3d() }) { Text("Als 3D-Bild") }
+                        TextButton({ setStatic(android.app.WallpaperManager.FLAG_SYSTEM) }) { Text("Fest: Start") }
+                    }
+                    Row {
+                        TextButton({ setStatic(android.app.WallpaperManager.FLAG_LOCK) }) { Text("Fest: Sperre") }
+                        TextButton({ setStatic(android.app.WallpaperManager.FLAG_SYSTEM or android.app.WallpaperManager.FLAG_LOCK) }) { Text("Fest: beide") }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Vor dem ersten Aktivieren warnen: Android ersetzt dabei das bisherige Bild und gibt es Apps nicht heraus. */
+    private fun activateLive() {
+        val go = { runCatching { startActivity(WallpaperStore.activateIntent(this)) }; Unit }
+        if (Prefs.string("wp_warned") != null) return go()
+        android.app.AlertDialog.Builder(this).setTitle("Live-Hintergrund aktivieren")
+            .setMessage("Android ersetzt dabei dein jetziges Hintergrundbild. Später kommst du über „Fest (System)“ zu einem festen Bild zurück – dein jetziges Bild solltest du dafür in der Galerie haben (Apps dürfen das aktuelle Hintergrundbild nicht auslesen).")
+            .setPositiveButton("Weiter") { _, _ -> Prefs.putString("wp_warned", "1"); go() }
+            .setNegativeButton("Abbrechen", null).show()
+    }
+
+    /** Zurück zu einem festen Bild: Android-Auswahl öffnen oder geladenes Bild setzen. */
+    private fun backToStatic() {
+        val b = android.app.AlertDialog.Builder(this).setTitle("Festes Hintergrundbild")
+            .setMessage("Wähle dein Bild in der Android-Hintergrundauswahl (z. B. „Meine Fotos“ oder die Bildersammlungen)" +
+                if (WallpaperStore.hasImage(this)) " – oder setze das in Launchify geladene Bild fest." else ".")
+            .setPositiveButton("Android-Auswahl") { _, _ -> SystemActions.setWallpaper(this) }
+            .setNegativeButton("Abbrechen", null)
+        if (WallpaperStore.hasImage(this)) b.setNeutralButton("Geladenes Bild") { _, _ -> setStatic(android.app.WallpaperManager.FLAG_SYSTEM or android.app.WallpaperManager.FLAG_LOCK) }
+        b.show()
+    }
+
+    private fun loadUrl(url: String) {
+        status = "Lade Bild …"
+        Thread {
+            val r = runCatching { WallpaperStore.download(this, url) }
+            runOnUiThread { status = r.fold({ "Bild geladen – unten fest setzen oder als 3D-Bild verwenden." }, { "Laden fehlgeschlagen: ${it.message}" }) }
+        }.start()
+    }
+
+    private fun useImage3d() {
+        Prefs.update { it.copy(wpMode = "image") }
+        if (!WallpaperStore.liveActive(this)) activateLive()
+        status = "Als 3D-Bild eingestellt."
+    }
+
+    private fun setStatic(which: Int) {
+        status = "Setze Hintergrund …"
+        Thread {
+            val r = runCatching { WallpaperStore.setStatic(this, which) }
+            runOnUiThread {
+                r.onSuccess { if (which and android.app.WallpaperManager.FLAG_SYSTEM != 0) Prefs.update { it.copy(wpMode = "system") } }
+                status = r.fold({ "Hintergrund gesetzt." }, { "Fehler: ${it.message}" })
+            }
+        }.start()
+    }
+
+    private fun LazyListScope.wallpaperSearch() {
+        item {
+            var query by remember { mutableStateOf("") }
+            var results by remember { mutableStateOf<List<WallpaperStore.Found>?>(null) }
+            var error by remember { mutableStateOf<String?>(null) }
+            fun run(block: () -> List<WallpaperStore.Found>) {
+                results = null; error = null
+                Thread {
+                    val r = runCatching(block)
+                    runOnUiThread { r.onSuccess { results = it }.onFailure { error = it.message ?: "Fehler" } }
+                }.start()
+            }
+            androidx.compose.runtime.LaunchedEffect(Unit) { run { WallpaperStore.search(this@SettingsActivity, "") } }
+            Card {
+                OutlinedTextField(query, { query = it }, label = { Text("Suchbegriff (englisch, z. B. mountains, space)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    colors = TextFieldDefaults.outlinedTextFieldColors(textColor = p.text))
+                Row {
+                    TextButton({ run { WallpaperStore.search(this@SettingsActivity, query) } }) { Text("Suchen") }
+                    TextButton({ run { WallpaperStore.search(this@SettingsActivity, "") } }) { Text("Beliebt") }
+                    TextButton({ run { WallpaperStore.bing(this@SettingsActivity) } }) { Text("Bing der Woche") }
+                }
+                Sub("Quelle: wallhaven.cc (nur jugendfreie Bilder) bzw. Bing. Bilder nur privat verwenden.")
+            }
+            error?.let { Card { Sub("Fehler: $it") } }
+            if (results == null && error == null) Card { Sub("Lade …") }
+            results?.chunked(3)?.forEach { row ->
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    row.forEach { f ->
+                        coil3.compose.AsyncImage(
+                            model = f.thumb, contentDescription = f.info,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.weight(1f).aspectRatio(9f / 16f).clip(RoundedCornerShape(12.dp)).background(p.card).clickable { askLoad(f) },
+                        )
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+
+    private fun askLoad(f: WallpaperStore.Found) {
+        android.app.AlertDialog.Builder(this).setTitle("Bild verwenden")
+            .setMessage(f.info.ifEmpty { "Hintergrundbild" } + "\n\nNach dem Laden unter „Bilder“ fest setzen oder als 3D-Bild verwenden.")
+            .setPositiveButton("Laden") { _, _ -> loadUrl(f.full) }
+            .setNegativeButton("Abbrechen", null).show()
     }
 
     private fun LazyListScope.homePage(s: Settings) {

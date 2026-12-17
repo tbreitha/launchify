@@ -187,7 +187,10 @@ fun HomeMenu(onDismiss: () -> Unit, onWidgets: () -> Unit, onSettings: () -> Uni
     val context = LocalContext.current
     Sheet(onDismiss) {
         SheetRow(Icons.Outlined.Widgets, "Widgets") { onDismiss(); onWidgets() }
-        SheetRow(Icons.Outlined.Wallpaper, "Hintergrund") { onDismiss(); SystemActions.setWallpaper(context) }
+        SheetRow(Icons.Outlined.Wallpaper, "Hintergrund") {
+            onDismiss()
+            context.startActivity(android.content.Intent(context, SettingsActivity::class.java).putExtra("page", "wallpaper"))
+        }
         SheetRow(Icons.Outlined.Settings, "Launchify-Einstellungen") { onDismiss(); onSettings() }
     }
 }
@@ -202,7 +205,8 @@ fun WidgetMenu(item: Item, onDismiss: () -> Unit, onResize: () -> Unit) {
     val fill = !live.pad
     Sheet(onDismiss) {
         SheetTitle(info?.loadLabel(context.packageManager) ?: "Widget")
-        SheetRow(Icons.Outlined.PhotoSizeSelectLarge, "Größe ändern / verschieben") { onDismiss(); onResize() }
+        if (live.page == Item.DOCK) SheetRow(Icons.Outlined.OpenWith, "Auf die Startseite") { onDismiss(); Layout.moveToHome(live.id, 0) }
+        else SheetRow(Icons.Outlined.PhotoSizeSelectLarge, "Größe ändern / verschieben") { onDismiss(); onResize() }
         Row(
             Modifier.fillMaxWidth().clickable { Layout.setPad(live.id, fill) }.padding(horizontal = 20.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -295,32 +299,52 @@ fun FolderSheet(item: Item, onDismiss: () -> Unit, onLaunch: (String) -> Unit) {
     }
 }
 
-/** Auswahl aller Widgets, nach App gruppiert. */
+/** Auswahl aller Widgets und Verknüpfungs-Widgets (z. B. Direktwahl), nach App gruppiert. */
 @Composable
-fun WidgetPicker(cellW: Float, cellH: Float, onDismiss: () -> Unit, onPick: (AppWidgetProviderInfo) -> Unit) {
+fun WidgetPicker(
+    cellW: Float, cellH: Float, title: String = "Widgets",
+    onDismiss: () -> Unit, onPick: (AppWidgetProviderInfo) -> Unit, onPickShortcut: (android.content.pm.LauncherActivityInfo) -> Unit,
+) {
     val context = LocalContext.current
+    class Group(val label: String, val widgets: List<AppWidgetProviderInfo>, val shortcuts: List<android.content.pm.LauncherActivityInfo>)
     val groups = remember {
-        Widgets.providers(context)
-            .filter { it.profile == Process.myUserHandle() }
-            .groupBy { it.provider.packageName }
-            .map { (pkg, list) ->
-                val label = runCatching { context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
-                label to list
-            }
-            .sortedBy { it.first.lowercase() }
+        val widgets = Widgets.providers(context).filter { it.profile == Process.myUserHandle() }.groupBy { it.provider.packageName }
+        val shortcuts = runCatching {
+            context.getSystemService(LauncherApps::class.java).getShortcutConfigActivityList(null, Process.myUserHandle())
+        }.getOrDefault(emptyList()).groupBy { it.componentName.packageName }
+        (widgets.keys + shortcuts.keys).distinct().map { pkg ->
+            val label = runCatching { context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+            Group(label, widgets[pkg].orEmpty(), shortcuts[pkg].orEmpty())
+        }.sortedBy { it.label.lowercase() }
     }
     Box(Modifier.fillMaxSize().background(Color(0xF5121417)).clickable(MutableInteractionSource(), null) {}) {
         Column(Modifier.statusBarsPadding().navigationBarsPadding()) {
             Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Widgets", color = sheetText, fontSize = 24.sp, modifier = Modifier.weight(1f))
+                Text(title, color = sheetText, fontSize = 24.sp, modifier = Modifier.weight(1f))
                 Text("Schließen", color = Color(0xFF8AB4F8), fontSize = 16.sp, modifier = Modifier.clickable(onClick = onDismiss).padding(8.dp))
             }
             LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                groups.forEach { (label, list) ->
-                    item(key = "h$label") {
-                        Text(label, color = sheetSecondary, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 6.dp))
+                groups.forEach { g ->
+                    item(key = "h" + g.label) {
+                        Text(g.label, color = sheetSecondary, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 6.dp))
                     }
-                    items(list, key = { it.provider.flattenToShortString() }) { info ->
+                    items(g.shortcuts, key = { "s" + it.componentName.flattenToShortString() }) { info ->
+                        val icon = remember(info.componentName) { runCatching { info.getIcon(0)?.toBitmap(96, 96)?.asImageBitmap() }.getOrNull() }
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onPickShortcut(info) }.padding(horizontal = 20.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.size(width = 120.dp, height = 80.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x22FFFFFF)), contentAlignment = Alignment.Center) {
+                                if (icon != null) Image(icon, null, Modifier.size(48.dp))
+                            }
+                            Spacer(Modifier.width(16.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(info.label.toString(), color = sheetText, fontSize = 16.sp)
+                                Text("Verknüpfung · 1 × 1", color = sheetSecondary, fontSize = 13.sp)
+                            }
+                        }
+                    }
+                    items(g.widgets, key = { it.provider.flattenToShortString() }) { info ->
                         val preview = remember(info.provider) {
                             runCatching {
                                 (info.loadPreviewImage(context, 0) ?: info.loadIcon(context, 0))?.let { d ->
@@ -341,7 +365,7 @@ fun WidgetPicker(cellW: Float, cellH: Float, onDismiss: () -> Unit, onPick: (App
                             Spacer(Modifier.width(16.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(info.loadLabel(context.packageManager), color = sheetText, fontSize = 16.sp)
-                                Text("${span.first} × ${span.second}", color = sheetSecondary, fontSize = 13.sp)
+                                Text("Widget · ${span.first} × ${span.second}", color = sheetSecondary, fontSize = 13.sp)
                             }
                         }
                     }

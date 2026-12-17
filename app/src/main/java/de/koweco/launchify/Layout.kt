@@ -175,6 +175,28 @@ object Layout {
         return addFirstFree(item, page)
     }
 
+    /** Element aus dem Dock auf den ersten freien Platz einer Startseite. */
+    fun moveToHome(id: Long, page: Int): Boolean {
+        val item = _items.value.firstOrNull { it.id == id } ?: return false
+        save(_items.value.filter { it.id != id })
+        return addFirstFree(item.copy(w = U, h = U), page) || run { save(_items.value + item); false }
+    }
+
+    /** Verknüpfung (z. B. Direktwahl) auf eine Seite oder einen Dock-Platz. */
+    fun addShortcut(pkg: String, id: String, label: String, page: Int, dockSlot: Int? = null): Boolean {
+        val item = Item(newId(), Kind.SHORTCUT, page, 0, 0, app = pkg, shortcut = id, label = label)
+        if (dockSlot != null && isFree(Item.DOCK, dockSlot, 0, U, U)) {
+            save(_items.value + item.copy(page = Item.DOCK, x = dockSlot, y = 0)); return true
+        }
+        return addFirstFree(item, page)
+    }
+
+    fun addWidgetToDock(widgetId: Int, slot: Int): Boolean {
+        if (!isFree(Item.DOCK, slot, 0, U, U)) return false
+        save(_items.value + Item(newId(), Kind.WIDGET, Item.DOCK, slot, 0, U, U, widgetId = widgetId))
+        return true
+    }
+
     fun addWidget(widgetId: Int, page: Int, w: Int, h: Int): Boolean {
         val ww = w.coerceIn(1, cols())
         val hh = h.coerceIn(1, rows())
@@ -191,7 +213,8 @@ object Layout {
 
     fun move(id: Long, page: Int, x: Int, y: Int): Boolean {
         val item = _items.value.firstOrNull { it.id == id } ?: return false
-        if (page == Item.DOCK && item.kind == Kind.WIDGET) return false
+        // Ins Dock passen nur Widgets bis zu einer Zelle
+        if (page == Item.DOCK && item.kind == Kind.WIDGET && (item.w > U || item.h > U)) return false
         val (w, h) = if (page == Item.DOCK || item.page == Item.DOCK) U to U else item.w to item.h
         if (!isFree(page, x, y, w, h, ignore = id)) return false
         save(_items.value.map { if (it.id == id) it.copy(page = page, x = x, y = if (page == Item.DOCK) 0 else y, w = w, h = h) else it })
