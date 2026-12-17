@@ -18,6 +18,8 @@ import java.security.MessageDigest
 
 /** Updates von GitHub: neueste Release-APK laden, per SHA-256 prüfen und dem Paketinstaller übergeben. */
 object Updater {
+    const val AUTHOR = "tbreitha"
+    const val AUTHOR_URL = "https://github.com/tbreitha"
     const val REPO_URL = "https://github.com/tbreitha/launchify"
     private const val RELEASES_URL = "https://api.github.com/repos/tbreitha/launchify/releases?per_page=30"
     private const val APK_MIME = "application/vnd.android.package-archive"

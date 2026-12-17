@@ -14,6 +14,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.Cache
+import okio.Path.Companion.toOkioPath
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -119,8 +120,20 @@ object News {
     fun init(context: Context) {
         if (::cacheFile.isInitialized) return
         cacheFile = File(context.filesDir, "news.json")
+        // Bilder-Zwischenspeicher begrenzen (Coil nähme sonst bis zu 2 % des Speichers)
+        val app = context.applicationContext
+        coil3.SingletonImageLoader.setSafe {
+            coil3.ImageLoader.Builder(app)
+                .diskCache {
+                    coil3.disk.DiskCache.Builder()
+                        .directory(File(app.cacheDir, "image_cache").toOkioPath())
+                        .maxSizeBytes(40L * 1024 * 1024)
+                        .build()
+                }
+                .build()
+        }
         http = OkHttpClient.Builder()
-            .cache(Cache(File(context.cacheDir, "http"), 30L * 1024 * 1024))
+            .cache(Cache(File(context.cacheDir, "http"), 10L * 1024 * 1024))
             .connectTimeout(12, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .build()

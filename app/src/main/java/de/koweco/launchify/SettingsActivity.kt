@@ -553,17 +553,58 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
+    private class Repo(val name: String, val description: String, val url: String)
+
+    /** Öffentliche Repos des Autors live von GitHub (ohne Forks/Archiv), zuletzt bearbeitete zuerst. */
+    private fun loadRepos(): List<Repo> {
+        val c = java.net.URL("https://api.github.com/users/${Updater.AUTHOR}/repos?per_page=100&type=owner&sort=pushed").openConnection() as java.net.HttpURLConnection
+        c.connectTimeout = 15_000; c.readTimeout = 15_000
+        c.setRequestProperty("Accept", "application/vnd.github+json")
+        c.setRequestProperty("User-Agent", "Launchify")
+        val a = org.json.JSONArray(c.inputStream.use { it.readBytes().decodeToString() })
+        return (0 until a.length()).map { a.getJSONObject(it) }
+            .filter { !it.optBoolean("fork") && !it.optBoolean("archived") && !it.optBoolean("private") }
+            .map { Repo(it.getString("name"), it.optString("description").takeIf { d -> d != "null" } ?: "", it.getString("html_url")) }
+    }
+
+    private fun open(url: String) = runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+
     private fun LazyListScope.aboutPage() {
         item {
             Card {
                 Title("Launchify ${Updater.versionName(this@SettingsActivity)}")
                 Sub("Startbildschirm mit News-Feed und Home-Assistant-Seite.")
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { open(Updater.AUTHOR_URL) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Autor", color = p.sub, fontSize = 14.sp, modifier = Modifier.width(72.dp))
+                    Text(Updater.AUTHOR, color = p.accent, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                    Spacer(Modifier.weight(1f))
+                    Text("github.com/${Updater.AUTHOR}", color = p.sub, fontSize = 13.sp)
+                }
                 Row {
                     TextButton({ Updater.manualCheck(this@SettingsActivity) }) { Text("Nach Updates suchen") }
-                    TextButton({ startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Updater.REPO_URL))) }) { Text("GitHub") }
+                    TextButton({ open(Updater.REPO_URL) }) { Text("Quellcode") }
                 }
                 val isDefault = SystemActions.isDefaultLauncher(this@SettingsActivity)
                 TextButton({ SystemActions.requestDefaultLauncher(this@SettingsActivity) }) { Text(if (isDefault) "Standard-Startbildschirm ändern" else "Als Standard festlegen") }
+            }
+        }
+        item {
+            val repos by androidx.compose.runtime.produceState<Result<List<Repo>>?>(null) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { loadRepos() } }
+            }
+            Card {
+                Header("Weitere Projekte von ${Updater.AUTHOR}")
+                when (val r = repos) {
+                    null -> Sub("Lade Liste von GitHub …")
+                    else -> r.onFailure { Sub("Liste nicht erreichbar (${it.message ?: "offline"}).") }.onSuccess { list ->
+                        list.filter { it.name != "launchify" }.forEach { repo ->
+                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { open(repo.url) }.padding(vertical = 8.dp)) {
+                                Text(repo.name, color = p.accent, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                if (repo.description.isNotEmpty()) Text(repo.description, color = p.sub, fontSize = 13.sp)
+                            }
+                        }
+                    }
+                }
             }
         }
     }

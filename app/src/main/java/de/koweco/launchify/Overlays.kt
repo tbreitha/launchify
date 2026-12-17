@@ -234,10 +234,14 @@ fun FolderSheet(item: Item, onDismiss: () -> Unit, onLaunch: (String) -> Unit) {
     var name by remember(item.id) { mutableStateOf(item.label) }
     var menuFor by remember { mutableStateOf<String?>(null) }
     Scrim({ Layout.renameFolder(item.id, name.ifBlank { "Ordner" }); onDismiss() }) {
+        // Ordnerfenster so hoch wie nötig, bis fast zur Bildschirmhöhe – Scrollen erst, wenn es wirklich nicht passt
+        val maxGrid = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp - 220.dp).coerceAtLeast(240.dp)
         Column(
             Modifier
                 .align(Alignment.Center)
-                .padding(24.dp)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 12.dp)
                 .widthIn(max = 420.dp)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp))
@@ -255,7 +259,7 @@ fun FolderSheet(item: Item, onDismiss: () -> Unit, onLaunch: (String) -> Unit) {
             }
             Spacer(Modifier.height(12.dp))
             val entries = item.apps.filter { Shortcuts.parse(it) != null || Apps.find(it) != null }
-            LazyVerticalGrid(GridCells.Fixed(Prefs.settings.value.folderColumns), modifier = Modifier.heightIn(max = 460.dp)) {
+            LazyVerticalGrid(GridCells.Fixed(Prefs.settings.value.folderColumns), modifier = Modifier.heightIn(max = maxGrid)) {
                 itemsIndexed(entries, key = { _, e -> e }) { _, e ->
                     Column(
                         Modifier.padding(vertical = 8.dp).pointerInput(e) {
