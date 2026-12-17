@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Launchify</string>
+    <string name="settings_name">Launchify-Einstellungen</string>
+    <string name="lock_service_name">Launchify – Doppeltippen zum Sperren</string>
+    <string name="lock_service_desc">Wird nur benutzt, um den Bildschirm zu sperren, wenn du doppelt auf eine freie Stelle des Startbildschirms tippst. Launchify liest keine Bildschirminhalte.</string>
+    <string name="badge_service_name">Launchify – Benachrichtigungspunkte</string>
+</resources>
