@@ -85,6 +85,10 @@ class LauncherActivity : ComponentActivity() {
     private var pendingCellW = 80f
     private var pendingCellH = 100f
 
+    private val swipe by lazy { VerticalSwipe(this) }
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean = swipe.dispatch(ev) { super.dispatchTouchEvent(it) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(AColor.TRANSPARENT),
@@ -300,6 +304,9 @@ class LauncherActivity : ComponentActivity() {
         var editItem by remember { mutableStateOf<Item?>(null) }
         var moveWidget by remember { mutableStateOf<Item?>(null) }
         var hideDrawerForDrag by remember { mutableStateOf(false) }
+        // Schublade nur während eines laufenden Ziehens ausblenden – sonst läge sie unsichtbar über allem
+        // (z. B. langes Drücken -> Menü -> Deinstallieren) und finge jede Berührung ab
+        LaunchedEffect(drag.active) { if (!drag.active) hideDrawerForDrag = false }
         var defaultBanner by remember { mutableStateOf(!SystemActions.isDefaultLauncher(this) && Prefs.string("banner_default") == null) }
         var screenH by remember { mutableIntStateOf(1) }
         var bottomBarH by remember { mutableIntStateOf(0) }
@@ -466,12 +473,44 @@ class LauncherActivity : ComponentActivity() {
             }
         }
 
+        // Senkrechtes Wischen auf den Startseiten (Erkennung in dispatchTouchEvent, siehe VerticalSwipe)
+        DisposableEffect(Unit) {
+            var toDrawer = false
+            var startPos = 0f
+            swipe.handler = object : VerticalSwipe.Handler {
+                override fun enabled() = pager.currentPage >= homeStart && !pager.isScrollInProgress && !drawer &&
+                    drawerPos.value == 0f && !drag.active && menuItem == null && menuApp == null && folder == null &&
+                    !homeMenu && !picker && widgetMenu == null && resize == null && editItem == null && moveWidget == null
+
+                override fun start(up: Boolean) {
+                    toDrawer = up && settings.gestureSwipeUp == "drawer"
+                    startPos = drawerPos.value
+                    if (toDrawer) drawer = true
+                }
+
+                override fun move(total: Float) {
+                    if (toDrawer) scope.launch { drawerPos.snapTo((startPos - total / screenH).coerceIn(0f, 1f)) }
+                }
+
+                override fun end(total: Float, velocity: Float) {
+                    val limit = 60 * density.density
+                    val fast = 900 * density.density / 2.6f
+                    if (toDrawer) {
+                        // Schwung nach oben oder ein Viertel der Strecke öffnet; Schwung nach unten schließt
+                        if (velocity < -fast || (drawerPos.value > 0.25f && velocity < fast)) openDrawer() else closeDrawer()
+                    } else if (total > 0 && (total > limit || velocity > fast)) runAction(settings.gestureSwipeDown)
+                    else if (total < 0 && (total < -limit || velocity < -fast)) runAction(settings.gestureSwipeUp)
+                }
+            }
+            onDispose { swipe.handler = null }
+        }
+
         fun drop() {
             val item = drag.item
             val newApp = drag.newApp
             val moved = (drag.pointer - drag.start).getDistance() > with(density) { 12.dp.toPx() }
             val finger = drag.pointer
-            val t = if (moved) dropTarget() else null
+            val t = if (moved || newApp != null) dropTarget() else null
             drag.end()
             hideDrawerForDrag = false
             if (item != null && !moved) {
@@ -579,32 +618,7 @@ class LauncherActivity : ComponentActivity() {
                             Modifier
                                 .fillMaxSize()
                                 .statusBarsPadding()
-                                .padding(top = settings.verticalPadding.dp, bottom = with(density) { bottomBarH.toDp() } + settings.verticalPadding.dp)
-                                .pointerInput(drawer) {
-                                    var total = 0f
-                                    detectVerticalDragGestures(
-                                        onDragStart = { total = 0f },
-                                        onVerticalDrag = { change, dy ->
-                                            total += dy
-                                            // Wisch nach oben öffnet die Schublade mitlaufend, sonst nur am Ende die Aktion
-                                            if (settings.gestureSwipeUp == "drawer" && (total < 0 || drawerPos.value > 0f)) {
-                                                change.consume()
-                                                drawer = true
-                                                scope.launch { drawerPos.snapTo((drawerPos.value - dy / screenH).coerceIn(0f, 1f)) }
-                                            } else change.consume()
-                                        },
-                                        onDragEnd = {
-                                            val limit = 80 * density.density
-                                            when {
-                                                total > limit && drawerPos.value == 0f -> runAction(settings.gestureSwipeDown)
-                                                settings.gestureSwipeUp != "drawer" -> if (total < -limit) runAction(settings.gestureSwipeUp)
-                                                drawerPos.value > 0.2f -> openDrawer()
-                                                else -> closeDrawer()
-                                            }
-                                        },
-                                        onDragCancel = { if (drawerPos.value > 0.5f) openDrawer() else closeDrawer() },
-                                    )
-                                },
+                                .padding(top = settings.verticalPadding.dp, bottom = with(density) { bottomBarH.toDp() } + settings.verticalPadding.dp),
                         ) {
                             if (page == 0 && defaultBanner) {
                                 Banner(

@@ -165,16 +165,24 @@ private fun DrawerIcon(
             .onGloballyPositioned { pos = it.positionInRoot() }
             .pointerInput(app.key) { detectTapGestures(onTap = { onLaunch(app) }) }
             .pointerInput(app.key, "drag") {
+                // Erst beim echten Ziehen die Schublade ausblenden; nur halten + loslassen = Menü über der Schublade
+                var grab = Offset.Zero
+                var moved = Offset.Zero
+                var started = false
                 detectDragGesturesAfterLongPress(
-                    onDragStart = { o ->
-                        drag.begin(null, app.key, pos, o, Size(size.width.toFloat(), size.height.toFloat()))
-                        onDragStarted()
+                    onDragStart = { o -> grab = o; moved = Offset.Zero; started = false },
+                    onDrag = { change, amount ->
+                        change.consume()
+                        moved += amount
+                        if (!started && moved.getDistance() > 24f) {
+                            started = true
+                            drag.begin(null, app.key, pos, grab, Size(size.width.toFloat(), size.height.toFloat()))
+                            drag.pointer += moved
+                            onDragStarted()
+                        } else if (started) drag.pointer += amount
                     },
-                    onDrag = { change, amount -> change.consume(); drag.pointer += amount },
-                    onDragEnd = {
-                        if ((drag.pointer - drag.start).getDistance() < 24f) { drag.end(); onMenu(app) } else dropNow()
-                    },
-                    onDragCancel = { drag.end() },
+                    onDragEnd = { if (started) dropNow() else onMenu(app) },
+                    onDragCancel = { if (started) drag.end() },
                 )
             },
         horizontalAlignment = Alignment.CenterHorizontally,
