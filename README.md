@@ -31,11 +31,11 @@ Sister projects: [Musify – internet radio for Android Auto](https://github.com
   GIFs) or a **video** loop – all with depth when you tilt the phone, paused while not visible. Pictures from the
   gallery, from a web address, from an online search (Wallhaven, safe for work) or Bing's pictures of the week, set as
   3D picture or as fixed wallpaper for home/lock screen.
-- **Look:** icon packs (ADW format), **icon shape** for adaptive icons (circle, squircle, rounded square, square,
+- **Look:** icon packs (ADW format), **icon shape** for all icons – adaptive, older apps and icon packs (circle, squircle, rounded square, square,
   teardrop), icon and label size, label font and shadow, dock background, drawer columns/opacity, hidden apps.
 - **Gestures:** swipe up, swipe down, double tap and the home button can each open the app drawer, notifications,
   quick settings, lock the screen, recent apps, search, the news or Home Assistant page, or any app.
-- **Notification badges:** dot or count on apps and folders.
+- **Notification badges:** dot or count on apps and folders, and on each app inside an open folder.
 - **News page:** about 40 sources (German news sites, tech, sport, business, science, regional, Google News topics)
   plus your own RSS/Atom feeds, topic chips, pull to refresh, articles open in a Custom Tab. Loads only when you open
   the page (at most every 15 minutes).
@@ -77,12 +77,12 @@ Nova Launcher übernehmen.
   animierte GIFs) oder ein **Video** – alles mit Tiefenwirkung beim Kippen, pausiert, solange nicht sichtbar. Bilder aus
   der Galerie, von einer Adresse, aus der Online-Suche (Wallhaven, jugendfrei) oder die Bing-Bilder der Woche – als
   3D-Bild oder fest für Start- und Sperrbildschirm.
-- **Aussehen:** Symbolpakete (ADW-Format), **Symbolform** für adaptive Symbole (Kreis, Squircle, abgerundetes
+- **Aussehen:** Symbolpakete (ADW-Format), **Symbolform** für alle Symbole – adaptive, ältere Apps und Symbolpakete (Kreis, Squircle, abgerundetes
   Quadrat, Quadrat, Tropfen), Größe von Symbolen und Schrift, Schriftart und Schatten, Dock-Hintergrund, Spalten und
   Deckkraft der App-Schublade, **Apps ausblenden**.
 - **Gesten:** Nach oben/unten wischen, Doppeltippen und Home-Taste frei belegbar – App-Schublade, Benachrichtigungen,
   Schnelleinstellungen, Bildschirm sperren, letzte Apps, Suche, News- oder Home-Assistant-Seite oder eine beliebige App.
-- **Benachrichtigungspunkte:** Punkt oder Zahl an Apps und Ordnern.
+- **Benachrichtigungspunkte:** Punkt oder Zahl an Apps und Ordnern sowie an jeder App im geöffneten Ordner.
 - **News-Seite:** rund 40 Quellen (Nachrichten, Technik, Sport, Wirtschaft, Wissen, Regionales, Google-News-Themen)
   und eigene RSS-/Atom-Feeds, Themen-Chips, zum Aktualisieren nach unten ziehen, Artikel öffnen sich im Browser-Tab.
   Lädt nur beim Öffnen der Seite (höchstens alle 15 Minuten).

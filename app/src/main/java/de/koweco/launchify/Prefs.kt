@@ -29,6 +29,8 @@ data class Settings(
     val iconPack: String? = null,
     /** Form für adaptive Symbole: system, circle, squircle, rounded, square, teardrop. */
     val iconShape: String = "system",
+    /** Auch ältere (nicht adaptive) Symbole und Symbolpakete in die Form bringen. */
+    val reshapeLegacy: Boolean = true,
     val iconScale: Float = 1f,
     val showLabels: Boolean = true,
     val labelSize: Float = 12f,
@@ -93,7 +95,7 @@ data class Settings(
         put("wallpaperScroll", wallpaperScroll); put("desktopLock", desktopLock); put("addNewApps", addNewApps)
         put("searchBarPos", searchBarPos)
         put("iconPack", iconPack ?: "")
-        put("iconShape", iconShape); put("iconScale", iconScale.toDouble()); put("showLabels", showLabels)
+        put("iconShape", iconShape); put("reshapeLegacy", reshapeLegacy); put("iconScale", iconScale.toDouble()); put("showLabels", showLabels)
         put("labelSize", labelSize.toDouble()); put("labelShadow", labelShadow); put("labelFont", labelFont)
         put("dockSize", dockSize); put("dockPages", dockPages); put("dockIconScale", dockIconScale.toDouble())
         put("dockLabels", dockLabels); put("dockBackground", dockBackground); put("dockBgOpacity", dockBgOpacity.toDouble())
@@ -130,7 +132,7 @@ data class Settings(
             wallpaperScroll = o.optBoolean("wallpaperScroll", d.wallpaperScroll), desktopLock = o.optBoolean("desktopLock", d.desktopLock),
             addNewApps = o.optBoolean("addNewApps", d.addNewApps), searchBarPos = o.optString("searchBarPos", d.searchBarPos),
             iconPack = if (o.has("iconPack")) o.optString("iconPack").takeIf { it.isNotEmpty() } else d.iconPack,
-            iconShape = o.optString("iconShape", d.iconShape), iconScale = o.optDouble("iconScale", d.iconScale.toDouble()).toFloat(),
+            iconShape = o.optString("iconShape", d.iconShape), reshapeLegacy = o.optBoolean("reshapeLegacy", d.reshapeLegacy), iconScale = o.optDouble("iconScale", d.iconScale.toDouble()).toFloat(),
             showLabels = o.optBoolean("showLabels", d.showLabels), labelSize = o.optDouble("labelSize", d.labelSize.toDouble()).toFloat(),
             labelShadow = o.optBoolean("labelShadow", d.labelShadow), labelFont = o.optString("labelFont", d.labelFont),
             dockSize = o.optInt("dockSize", d.dockSize), dockPages = o.optInt("dockPages", d.dockPages),

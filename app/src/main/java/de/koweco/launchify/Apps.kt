@@ -102,7 +102,8 @@ object Apps {
         val drawable = IconPacks.icon(this.app, app.component)
             ?: activityInfo(app)?.getIcon(0)
             ?: this.app.packageManager.defaultActivityIcon
-        val bmp = IconShapes.render(drawable, iconPx, Prefs.settings.value.iconShape).asImageBitmap()
+        val st = Prefs.settings.value
+        val bmp = (if (st.reshapeLegacy) IconShapes.reshape(drawable, iconPx, st.iconShape) else IconShapes.render(drawable, iconPx, st.iconShape)).asImageBitmap()
         icons[app.key] = bmp
         return bmp
     }

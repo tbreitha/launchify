@@ -243,6 +243,7 @@ fun FolderSheet(item: Item, drag: DragState, onDismiss: () -> Unit, onLaunch: (S
     val context = LocalContext.current
     var name by remember(item.id) { mutableStateOf(item.label) }
     var menuFor by remember { mutableStateOf<String?>(null) }
+    val badges by Badges.counts.collectAsState()
     // Ziehen: im Ordner umsortieren, aus dem Fenster hinaus = auf den Startbildschirm
     var panel by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     val cells = remember { HashMap<String, androidx.compose.ui.geometry.Rect>() }
@@ -322,7 +323,11 @@ fun FolderSheet(item: Item, drag: DragState, onDismiss: () -> Unit, onLaunch: (S
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         val icon = remember(e) { entryIcon(context, e) }
-                        if (icon != null) Image(icon, null, Modifier.size(52.dp)) else Spacer(Modifier.size(52.dp))
+                        // Benachrichtigungspunkt wie auf dem Startbildschirm, damit man sieht, welche App Neuigkeiten hat
+                        Box {
+                            if (icon != null) Image(icon, null, Modifier.size(52.dp)) else Spacer(Modifier.size(52.dp))
+                            BadgeDot(Badges.forEntry(badges, e), Prefs.settings.value.badges, 52.dp, Modifier.align(Alignment.TopEnd))
+                        }
                         Spacer(Modifier.height(4.dp))
                         Text(entryLabel(e), color = sheetText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }

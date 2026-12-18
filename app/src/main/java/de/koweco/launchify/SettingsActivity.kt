@@ -547,8 +547,11 @@ class SettingsActivity : ComponentActivity() {
         item {
             Card {
                 Header("Symbolform")
-                Sub("Gilt für adaptive App-Symbole; Symbole aus einem Symbolpaket behalten ihre Form.")
                 IconShapes.ALL.forEach { (k, label) -> Radio(label, s.iconShape == k) { Prefs.update { it.copy(iconShape = k) }; Apps.clearIcons() } }
+                Toggle(
+                    "Alle Symbole in diese Form bringen", s.reshapeLegacy,
+                    "Auch ältere Apps und Symbolpakete: runde Symbole werden vergrößert, freistehende bekommen eine helle Fläche.",
+                ) { v -> Prefs.update { it.copy(reshapeLegacy = v) }; Apps.clearIcons() }
             }
         }
         item {

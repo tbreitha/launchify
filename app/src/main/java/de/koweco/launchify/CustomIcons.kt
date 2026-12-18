@@ -21,7 +21,7 @@ object CustomIcons {
                 val body = spec.removePrefix("pack:")
                 val pkg = body.substringBefore('/')
                 val name = body.substringAfter('/')
-                IconPacks.load(context, pkg, name)?.let { IconShapes.render(it, px, Prefs.settings.value.iconShape).asImageBitmap() }
+                IconPacks.load(context, pkg, name)?.let { d -> Prefs.settings.value.let { st -> (if (st.reshapeLegacy) IconShapes.reshape(d, px, st.iconShape) else IconShapes.render(d, px, st.iconShape)).asImageBitmap() } }
             }
             spec.startsWith("app:") -> Apps.find(spec.removePrefix("app:"))?.let { Apps.icon(it) }
             else -> null
