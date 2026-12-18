@@ -133,7 +133,12 @@ fun AppDrawer(
         }
         @Suppress("UNUSED_EXPRESSION") iconVersion
         LazyVerticalGrid(
-            columns = GridCells.Fixed(settings.drawerColumns),
+            // Querformat: mehr Spalten statt weit auseinandergezogener Symbole
+            columns = GridCells.Fixed(
+                androidx.compose.ui.platform.LocalConfiguration.current.let { c ->
+                    if (c.screenWidthDp > c.screenHeightDp) maxOf(settings.drawerColumns, c.screenWidthDp / 110) else settings.drawerColumns
+                },
+            ),
             state = gridState,
             contentPadding = PaddingValues(bottom = 24.dp, start = 8.dp, end = 8.dp),
             modifier = Modifier.weight(1f).nestedScroll(closeScroll),

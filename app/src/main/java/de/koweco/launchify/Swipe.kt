@@ -27,6 +27,7 @@ class VerticalSwipe(activity: Activity) {
 
     var handler: Handler? = null
     private val slop = ViewConfiguration.get(activity).scaledTouchSlop.toFloat()
+    private val longPress = ViewConfiguration.getLongPressTimeout().toLong()
     private val root: () -> View = { activity.window.decorView }
     private var state = IDLE
     private var downX = 0f
@@ -58,6 +59,10 @@ class VerticalSwipe(activity: Activity) {
             }
             return true
         }
+        // Finger lag länger still (Langdruck -> Ziehen/Menü) oder Ziehen läuft schon: kein Wisch mehr
+        if (state == UNDECIDED && ev.actionMasked == MotionEvent.ACTION_MOVE &&
+            (h == null || !h.enabled() || ev.eventTime - ev.downTime >= longPress)
+        ) state = OTHER
         if (state == UNDECIDED && ev.actionMasked == MotionEvent.ACTION_MOVE && h != null) {
             val dx = ev.rawX - downX
             val dy = ev.rawY - downY

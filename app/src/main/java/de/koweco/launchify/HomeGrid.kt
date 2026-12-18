@@ -24,12 +24,15 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Text
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntOffsetAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.graphicsLayer
@@ -147,6 +150,15 @@ class Geometry {
     val grids = HashMap<Int, Rect>()
     var dock by mutableStateOf(Rect.Zero)
     var dockPage by mutableIntStateOf(0)
+    var dockVertical = false
+    var iconSize by mutableStateOf(80.dp)
+
+    /** Dock-Platz (mit Seite) und Lage innerhalb des Platzes (0..1) unter einem Punkt, sonst null. */
+    fun dockSlot(p: Offset, size: Int): Pair<Int, Float>? {
+        if (size <= 0 || !dock.contains(p)) return null
+        val f = if (dockVertical) (p.y - dock.top) / (dock.height / size) else (p.x - dock.left) / (dock.width / size)
+        return (dockPage * size + f.toInt().coerceIn(0, size - 1)) to (f - f.toInt())
+    }
     var removeZone = Rect.Zero
     var uninstallZone = Rect.Zero
 }
@@ -333,7 +345,10 @@ fun WidgetView(item: Item, widthDp: Float, heightDp: Float, onLongPress: (Item) 
 
 /** Symbolgröße für eine Zelle (wie Nova: 100 % ≈ 60 % der Zellbreite). */
 fun iconSizeFor(cellW: Dp, cellH: Dp, labels: Boolean, scale: Float): Dp =
-    (minOf(cellW, cellH - if (labels) 20.dp else 0.dp) * 0.6f * scale).coerceAtMost(84.dp)
+    (minOf(cellW * 0.6f, (cellH - if (labels) 22.dp else 0.dp) * 0.72f) * scale).coerceAtMost(84.dp)
+
+/** Beschriftung nur, wenn die Zelle hoch genug ist (Querformat auf dem Handy). */
+fun labelsFit(cellH: Dp, settings: Settings) = settings.showLabels && cellH >= 64.dp
 
 /** Eine Startseite: Raster (in halben Zellen) mit Apps, Ordnern, Verknüpfungen und Widgets. */
 @Composable
@@ -355,11 +370,17 @@ fun HomeGridPage(
     onResizeDropRoot: (Item, Offset) -> Boolean = { _, _ -> false },
     modifier: Modifier = Modifier,
 ) {
-    BoxWithConstraints(modifier.onGloballyPositioned { geometry.grids[page] = it.boundsInRoot() }) {
-        val unitW = maxWidth / (settings.columns * Layout.U)
+    BoxWithConstraints(modifier) {
         val unitH = maxHeight / (settings.rows * Layout.U)
-        val iconSize = iconSizeFor(unitW * Layout.U, unitH * Layout.U, settings.showLabels, settings.iconScale)
+        val unitW = maxWidth / (settings.columns * Layout.U)
+        val labels = labelsFit(unitH * Layout.U, settings)
+        val iconSize = iconSizeFor(unitW * Layout.U, unitH * Layout.U, labels, settings.iconScale)
+        SideEffect { geometry.iconSize = iconSize / settings.iconScale.coerceAtLeast(0.1f) }
         val density = LocalDensity.current
+        Box(
+            Modifier.align(Alignment.Center).size(unitW * settings.columns * Layout.U, maxHeight)
+                .onGloballyPositioned { geometry.grids[page] = it.boundsInRoot() },
+        ) {
         Box(
             Modifier.fillMaxSize().pointerInput(settings.columns, settings.rows) {
                 detectTapGestures(
@@ -389,11 +410,12 @@ fun HomeGridPage(
                     Modifier.offset { off }.size(unitW * item.w, unitH * item.h).padding(if (item.pad) 6.dp else 0.dp),
                 )
             } else {
-                ItemView(item, iconSize, settings.showLabels, drag, onTap, onDrop, Modifier.offset { off }.size(unitW * item.w, unitH * item.h), settings, onLockedLongPress)
+                ItemView(item, iconSize, labels, drag, onTap, onDrop, Modifier.offset { off }.size(unitW * item.w, unitH * item.h), settings, onLockedLongPress)
             }
         } }
         onPage.firstOrNull { it.id == resizeId && it.kind == Kind.WIDGET }?.let { w ->
             ResizeFrame(w, settings, unitW, unitH, onResizeDone, onResizeDropRoot)
+        }
         }
     }
 }
@@ -410,41 +432,58 @@ fun Dock(
     onLockedLongPress: (Item) -> Unit = {},
     onEmptyLongPress: (Int) -> Unit = {},
     onWidgetLongPress: (Item) -> Unit = {},
+    vertical: Boolean = false,
+    maxIcon: Dp = 80.dp,
 ) {
     if (settings.dockSize == 0) return
     val bg = if (settings.dockBackground) Modifier.clip(RoundedCornerShape(24.dp)).background(Color.Black.copy(alpha = settings.dockBgOpacity)) else Modifier
-    BoxWithConstraints(modifier.fillMaxWidth().then(bg).onGloballyPositioned { geometry.dock = it.boundsInRoot() }) {
-        val slot = maxWidth / settings.dockSize
-        val iconSize = (slot * 0.6f * settings.dockIconScale).coerceAtMost(80.dp)
-        val height = iconSize + if (settings.dockLabels) 26.dp else 14.dp
+    geometry.dockVertical = vertical
+    BoxWithConstraints(if (vertical) modifier.fillMaxHeight() else modifier.fillMaxWidth()) {
+        val labels = settings.dockLabels && !vertical
+        // Platz je Symbol: entlang des Docks aufgeteilt, aber nie breiter als nötig (Querformat/Tablet)
+        val along = if (vertical) maxHeight else maxWidth
+        val iconSize = minOf(along / settings.dockSize * 0.6f * settings.dockIconScale, maxIcon * settings.dockIconScale, 80.dp)
+        val slot = minOf(along / settings.dockSize, iconSize / 0.55f)
+        val cross = iconSize + if (labels) 26.dp else 14.dp
+        val slotW = if (vertical) cross else slot
+        val slotH = if (vertical) slot else cross
+
         @Composable
-        fun Page(p: Int) {
-            Row(Modifier.fillMaxWidth()) {
-                for (i in 0 until settings.dockSize) {
-                    val x = p * settings.dockSize + i
-                    val item = items.firstOrNull { it.page == Item.DOCK && (if (drag.planPage == Item.DOCK) drag.plan[it.id]?.first ?: it.x else it.x) == x }
-                    Box(
-                        Modifier.size(slot, height).then(
-                            if (item == null) Modifier.pointerInput(x) { detectTapGestures(onLongPress = { onEmptyLongPress(x) }) } else Modifier,
-                        ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        when {
-                            item == null -> {}
-                            item.kind == Kind.WIDGET -> WidgetView(item, slot.value, height.value, onWidgetLongPress, Modifier.fillMaxSize().padding(2.dp))
-                            else -> ItemView(item, iconSize, settings.dockLabels, drag, onTap, onDrop, Modifier.fillMaxSize(), settings, onLockedLongPress)
-                        }
-                    }
+        fun Slot(x: Int) {
+            val item = items.firstOrNull { it.page == Item.DOCK && (if (drag.planPage == Item.DOCK) drag.plan[it.id]?.first ?: it.x else it.x) == x }
+            Box(
+                Modifier.size(slotW, slotH).then(
+                    if (item == null) Modifier.pointerInput(x) { detectTapGestures(onLongPress = { onEmptyLongPress(x) }) } else Modifier,
+                ),
+                contentAlignment = Alignment.Center,
+            ) {
+                when {
+                    item == null -> {}
+                    item.kind == Kind.WIDGET -> WidgetView(item, slotW.value, slotH.value, onWidgetLongPress, Modifier.fillMaxSize().padding(2.dp))
+                    else -> ItemView(item, iconSize, labels, drag, onTap, onDrop, Modifier.fillMaxSize(), settings, onLockedLongPress)
                 }
             }
         }
-        if (settings.dockPages <= 1) {
-            geometry.dockPage = 0
-            Page(0)
-        } else {
-            val state = rememberPagerState { settings.dockPages }
-            LaunchedEffect(state.currentPage) { geometry.dockPage = state.currentPage }
-            HorizontalPager(state, userScrollEnabled = !drag.active, modifier = Modifier.fillMaxWidth().height(height)) { p -> Page(p) }
+
+        @Composable
+        fun Page(p: Int) {
+            if (vertical) Column { for (i in 0 until settings.dockSize) Slot(p * settings.dockSize + i) }
+            else Row { for (i in 0 until settings.dockSize) Slot(p * settings.dockSize + i) }
+        }
+        val total = if (vertical) Modifier.size(slotW, slot * settings.dockSize) else Modifier.size(slot * settings.dockSize, slotH)
+        Box(
+            Modifier.align(Alignment.Center).then(bg).then(total)
+                .onGloballyPositioned { geometry.dock = it.boundsInRoot() },
+        ) {
+            if (settings.dockPages <= 1) {
+                geometry.dockPage = 0
+                Page(0)
+            } else {
+                val state = rememberPagerState { settings.dockPages }
+                LaunchedEffect(state.currentPage) { geometry.dockPage = state.currentPage }
+                if (vertical) VerticalPager(state, userScrollEnabled = !drag.active, modifier = Modifier.fillMaxSize()) { p -> Page(p) }
+                else HorizontalPager(state, userScrollEnabled = !drag.active, modifier = Modifier.fillMaxSize()) { p -> Page(p) }
+            }
         }
     }
 }

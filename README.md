@@ -18,7 +18,8 @@ Sister projects: [Musify – internet radio for Android Auto](https://github.com
 
 - **Home screen:** grid with columns/rows of your choice and an optional **subgrid** (half cells), several
   pages, dock with up to three pages, search bar (top, above the dock or off), page dots, margins, lockable layout,
-  new apps added automatically if you like.
+  new apps added automatically if you like. **Landscape and tablets:** the layout adapts – on phones the dock moves to
+  the right edge, icons keep a sensible size, the app drawer shows more columns and the news feed stays readable.
 - **Apps, folders, shortcuts:** drag and drop – icons move aside to make room, drop an app onto the centre of another to
   make a folder, drag apps inside a folder to reorder or out onto the home screen, app shortcuts on long press
   (e.g. “new message”), pinned shortcuts such as a contact or ChatGPT voice mode. **Edit** name and icon: suggestions from
@@ -64,7 +65,9 @@ Nova Launcher übernehmen.
 
 - **Startbildschirm:** Spalten und Zeilen frei wählbar, **Feinraster** (halbe Zellen), mehrere Seiten,
   Dock mit bis zu drei Seiten, Suchleiste (oben, über dem Dock oder aus), Seitenpunkte, Ränder, Layout sperren, neue
-  Apps auf Wunsch automatisch hinzufügen.
+  Apps auf Wunsch automatisch hinzufügen. **Querformat und Tablets:** Die Anordnung passt sich an – auf dem Handy wandert
+  das Dock an den rechten Rand, Symbole behalten eine sinnvolle Größe, die App-Schublade zeigt mehr Spalten und der
+  News-Feed bleibt gut lesbar.
 - **Apps, Ordner, Verknüpfungen:** Verschieben per Halten und Ziehen – Symbole weichen aus und machen Platz, App mittig auf
   App ergibt einen Ordner, im Ordner umsortieren oder herausziehen auf den Startbildschirm, App-Verknüpfungen
   beim langen Drücken, angeheftete Verknüpfungen (z. B. Kontakt, ChatGPT-Sprachmodus). **Bearbeiten** von Name und

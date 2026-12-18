@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -310,6 +311,7 @@ class LauncherActivity : ComponentActivity() {
         var defaultBanner by remember { mutableStateOf(!SystemActions.isDefaultLauncher(this) && Prefs.string("banner_default") == null) }
         var screenH by remember { mutableIntStateOf(1) }
         var bottomBarH by remember { mutableIntStateOf(0) }
+        var sideDockW by remember { mutableIntStateOf(0) }
         val gridState = rememberLazyGridState()
         val currentHome = (pager.currentPage - homeStart).coerceIn(0, settings.homePages - 1)
 
@@ -413,14 +415,12 @@ class LauncherActivity : ComponentActivity() {
             val item = drag.item
             val u = Layout.U
             val center = drag.pointer - drag.grab + Offset(drag.size.width / 2, drag.size.height / 2)
-            val dock = geometry.dock
             val all = Layout.items.value
             // Ordner werden nie in andere gelegt (wie Nova) – ein gezogener Ordner macht nur Platz
             fun folderOk(o: Item?) = o?.takeIf { it.kind != Kind.WIDGET && it.id != item?.id && item?.kind != Kind.WIDGET && item?.kind != Kind.FOLDER }
-            if (st.dockSize > 0 && dock.contains(center)) {
-                val f = (center.x - dock.left) / (dock.width / st.dockSize)
-                val slot = geometry.dockPage * st.dockSize + f.toInt().coerceIn(0, st.dockSize - 1)
-                val frac = f - f.toInt()
+            val ds = geometry.dockSlot(center, st.dockSize)
+            if (ds != null) {
+                val (slot, frac) = ds
                 val occ = folderOk(all.firstOrNull { it.page == Item.DOCK && it.x == slot })
                 return Target(Item.DOCK, slot, 0, occ?.takeIf { frac in 0.22f..0.78f })
             }
@@ -506,6 +506,8 @@ class LauncherActivity : ComponentActivity() {
         }
 
         fun drop() {
+            // Zweiter Aufruf (z. B. Abbruch der Geste, wenn das Symbol schon ins Dock gewandert ist): nichts mehr zu tun
+            if (!drag.active) return
             val item = drag.item
             val newApp = drag.newApp
             val moved = (drag.pointer - drag.start).getDistance() > with(density) { 12.dp.toPx() }
@@ -598,6 +600,12 @@ class LauncherActivity : ComponentActivity() {
         }
 
         BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { screenH = it.size.height.coerceAtLeast(1) }) {
+            // Querformat: auf dem Handy (wenig Höhe) Dock als Spalte rechts, keine Suchleiste; auf dem Tablet Dock unten, alles mittig begrenzt
+            val landscape = maxWidth > maxHeight
+            val sideDock = landscape && maxHeight < 600.dp && settings.dockSize > 0
+            val showSearch = settings.searchBarPos == "bottom" && !(landscape && maxHeight < 600.dp)
+            val showTopSearch = settings.searchBarPos == "top" && !(landscape && maxHeight < 600.dp)
+            if (!sideDock && sideDockW != 0) sideDockW = 0
             // ---------- Seiten ----------
             HorizontalPager(
                 state = pager,
@@ -618,7 +626,11 @@ class LauncherActivity : ComponentActivity() {
                             Modifier
                                 .fillMaxSize()
                                 .statusBarsPadding()
-                                .padding(top = settings.verticalPadding.dp, bottom = with(density) { bottomBarH.toDp() } + settings.verticalPadding.dp),
+                                .padding(
+                                    top = settings.verticalPadding.dp,
+                                    bottom = with(density) { bottomBarH.toDp() } + settings.verticalPadding.dp,
+                                    end = with(density) { sideDockW.toDp() },
+                                ),
                         ) {
                             if (page == 0 && defaultBanner) {
                                 Banner(
@@ -628,7 +640,7 @@ class LauncherActivity : ComponentActivity() {
                                     modifier = Modifier.padding(top = 8.dp),
                                 )
                             }
-                            if (settings.searchBarPos == "top") SearchPill(Modifier.padding(top = 8.dp, bottom = 4.dp))
+                            if (showTopSearch) SearchPill(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 4.dp))
                             HomeGridPage(
                                 page = page, items = items, settings = settings, drag = drag, geometry = geometry,
                                 onTap = onTap, onDrop = ::drop,
@@ -645,9 +657,8 @@ class LauncherActivity : ComponentActivity() {
                                 resizeId = resize?.id,
                                 onResizeDone = { resize = null },
                                 onResizeDropRoot = { w, root ->
-                                    val dock = geometry.dock
-                                    if (settings.dockSize > 0 && dock.contains(root) && w.w <= Layout.U && w.h <= Layout.U) {
-                                        val slot = geometry.dockPage * settings.dockSize + ((root.x - dock.left) / (dock.width / settings.dockSize)).toInt().coerceIn(0, settings.dockSize - 1)
+                                    val slot = geometry.dockSlot(root, settings.dockSize)?.first
+                                    if (slot != null && w.w <= Layout.U && w.h <= Layout.U) {
                                         if (Layout.move(w.id, Item.DOCK, slot, 0)) { resize = null; true } else false
                                     } else false
                                 },
@@ -667,18 +678,31 @@ class LauncherActivity : ComponentActivity() {
                         .onGloballyPositioned { bottomBarH = (screenH - it.boundsInRoot().top).toInt().coerceAtLeast(0) }
                         .navigationBarsPadding().padding(bottom = 4.dp),
                 ) {
-                    if (settings.pageIndicator) PageDots(settings.homePages, pager.currentPage, homeStart, Modifier.fillMaxWidth().padding(bottom = 8.dp))
-                    if (settings.searchBarPos == "bottom") {
-                        SearchPill()
+                    if (settings.pageIndicator) PageDots(settings.homePages, pager.currentPage, homeStart, Modifier.fillMaxWidth().padding(bottom = if (sideDock) 2.dp else 8.dp))
+                    if (showSearch) {
+                        SearchPill(Modifier.align(Alignment.CenterHorizontally))
                         Spacer(Modifier.height(10.dp))
                     }
-                    Dock(
+                    if (!sideDock) Dock(
                         items, settings, drag, geometry, onTap, ::drop, Modifier.padding(horizontal = 8.dp),
                         onLockedLongPress = { it2 -> menuItem = it2; menuApp = it2.app?.let { k -> Apps.find(k) } },
                         onEmptyLongPress = { slot -> if (!settings.desktopLock) { pickerDock = slot; picker = true } },
                         onWidgetLongPress = { w -> widgetMenu = Layout.items.value.firstOrNull { it.id == w.id } ?: w },
+                        maxIcon = geometry.iconSize,
                     )
                 }
+                if (sideDock) Dock(
+                    items, settings, drag, geometry, onTap, ::drop,
+                    Modifier.align(Alignment.CenterEnd).alpha(bottomAlpha)
+                        .onGloballyPositioned { sideDockW = it.size.width }
+                        .statusBarsPadding().navigationBarsPadding()
+                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                    onLockedLongPress = { it2 -> menuItem = it2; menuApp = it2.app?.let { k -> Apps.find(k) } },
+                    onEmptyLongPress = { slot -> if (!settings.desktopLock) { pickerDock = slot; picker = true } },
+                    onWidgetLongPress = { w -> widgetMenu = Layout.items.value.firstOrNull { it.id == w.id } ?: w },
+                    vertical = true,
+                    maxIcon = geometry.iconSize,
+                )
             }
 
             // ---------- Schublade ----------
@@ -782,7 +806,7 @@ class LauncherActivity : ComponentActivity() {
     @Composable
     private fun SearchPill(modifier: Modifier = Modifier) {
         Row(
-            modifier.padding(horizontal = 20.dp).fillMaxWidth().height(46.dp).clip(RoundedCornerShape(50))
+            modifier.padding(horizontal = 20.dp).widthIn(max = 560.dp).fillMaxWidth().height(46.dp).clip(RoundedCornerShape(50))
                 .background(Color(0x40FFFFFF))
                 .pointerInput(Unit) { detectTapGestures { SystemActions.webSearch(this@LauncherActivity) } }
                 .padding(horizontal = 16.dp),
