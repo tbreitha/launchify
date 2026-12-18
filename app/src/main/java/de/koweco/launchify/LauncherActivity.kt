@@ -398,12 +398,80 @@ class LauncherActivity : ComponentActivity() {
             }
         }
 
+        /** Ziel unter dem gezogenen Symbol: Seite/Stelle (halbe Zellen bzw. Dock-Platz) und ggf. Ordnerziel. */
+        class Target(val page: Int, val x: Int, val y: Int, val folder: Item?)
+
+        fun dropTarget(): Target? {
+            val st = Prefs.settings.value
+            val item = drag.item
+            val u = Layout.U
+            val center = drag.pointer - drag.grab + Offset(drag.size.width / 2, drag.size.height / 2)
+            val dock = geometry.dock
+            val all = Layout.items.value
+            // Ordner werden nie in andere gelegt (wie Nova) – ein gezogener Ordner macht nur Platz
+            fun folderOk(o: Item?) = o?.takeIf { it.kind != Kind.WIDGET && it.id != item?.id && item?.kind != Kind.WIDGET && item?.kind != Kind.FOLDER }
+            if (st.dockSize > 0 && dock.contains(center)) {
+                val f = (center.x - dock.left) / (dock.width / st.dockSize)
+                val slot = geometry.dockPage * st.dockSize + f.toInt().coerceIn(0, st.dockSize - 1)
+                val frac = f - f.toInt()
+                val occ = folderOk(all.firstOrNull { it.page == Item.DOCK && it.x == slot })
+                return Target(Item.DOCK, slot, 0, occ?.takeIf { frac in 0.22f..0.78f })
+            }
+            val page = (pager.currentPage - homeStart).coerceIn(0, st.homePages - 1)
+            val g = geometry.grids[page] ?: return null
+            if (!g.contains(center)) return null
+            val uw = g.width / (st.columns * u)
+            val uh = g.height / (st.rows * u)
+            val w = if (item != null && item.page != Item.DOCK) item.w else u
+            val h = if (item != null && item.page != Item.DOCK) item.h else u
+            val step = if (st.subgrid) 1 else u
+            val tx = (Math.round((center.x - g.left - w * uw / 2) / (uw * step)) * step).coerceIn(0, st.columns * u - w)
+            val ty = (Math.round((center.y - g.top - h * uh / 2) / (uh * step)) * step).coerceIn(0, st.rows * u - h)
+            // Ordner bilden/hinein nur, wenn die Mitte des Symbols über der Mitte des Ziels liegt
+            val fx = (center.x - g.left) / uw
+            val fy = (center.y - g.top) / uh
+            val under = all.lastOrNull { it.page == page && it.kind != Kind.WIDGET && it.id != item?.id && it.covers(fx.toInt(), fy.toInt()) }
+            val inner = folderOk(under)?.takeIf { abs(fx - (it.x + it.w / 2f)) < it.w * 0.25f && abs(fy - (it.y + it.h / 2f)) < it.h * 0.25f }
+            // Über einem gleich großen Symbol: genau auf dessen Platz einrasten (nicht halb versetzt), damit es ausweicht
+            if (under != null && under.w == w && under.h == h) return Target(page, under.x, under.y, inner)
+            return Target(page, tx, ty, inner)
+        }
+
+        // Vorschau beim Ziehen: Ordnerziel hervorheben, nach kurzem Verweilen weichen Symbole aus (wie Nova)
+        LaunchedEffect(drag.active) {
+            var last: Triple<Int, Int, Int>? = null
+            var since = 0L
+            while (drag.active) {
+                if (drag.suspended) {
+                    // Ziehen innerhalb eines offenen Ordners: Startseite unberührt lassen
+                    drag.hoverId = null; drag.plan = emptyMap(); drag.planPage = Int.MIN_VALUE; last = null
+                    delay(60); continue
+                }
+                val t = dropTarget()
+                drag.hoverId = t?.folder?.id
+                val key = if (t == null || t.folder != null) null else Triple(t.page, t.x, t.y)
+                val now = System.currentTimeMillis()
+                if (key != last) {
+                    // Stelle gewechselt -> alte Vorschau verwerfen
+                    last = key; since = now
+                    drag.plan = emptyMap(); drag.planPage = Int.MIN_VALUE
+                } else if (t != null && key != null && drag.planPage == Int.MIN_VALUE && now - since > 220) {
+                    val di = drag.item
+                    val u = Layout.U
+                    val (w, h) = if (di == null || di.page == Item.DOCK || t.page == Item.DOCK) u to u else di.w to di.h
+                    drag.plan = Layout.plan(di?.id, t.page, t.x, t.y, w, h) ?: emptyMap()
+                    drag.planPage = t.page
+                }
+                delay(60)
+            }
+        }
+
         fun drop() {
             val item = drag.item
             val newApp = drag.newApp
             val moved = (drag.pointer - drag.start).getDistance() > with(density) { 12.dp.toPx() }
-            val center = drag.pointer - drag.grab + Offset(drag.size.width / 2, drag.size.height / 2)
             val finger = drag.pointer
+            val t = if (moved) dropTarget() else null
             drag.end()
             hideDrawerForDrag = false
             if (item != null && !moved) {
@@ -419,47 +487,15 @@ class LauncherActivity : ComponentActivity() {
                 else Layout.remove(item.id)
                 return
             }
-            // Ziel bestimmen (Raster in halben Zellen, Dock in Plätzen)
-            val u = Layout.U
-            val dock = geometry.dock
-            val page = currentHome
-            var targetPage: Int? = null
-            var tx = 0; var ty = 0
-            var cx = 0; var cy = 0
-            if (settings.dockSize > 0 && dock.contains(center)) {
-                targetPage = Item.DOCK
-                tx = geometry.dockPage * settings.dockSize +
-                    ((center.x - dock.left) / (dock.width / settings.dockSize)).toInt().coerceIn(0, settings.dockSize - 1)
-                cx = tx
-            } else geometry.grids[page]?.let { g ->
-                if (g.contains(center)) {
-                    targetPage = page
-                    val uw = g.width / (settings.columns * u)
-                    val uh = g.height / (settings.rows * u)
-                    val w = if (item != null && item.page != Item.DOCK) item.w else u
-                    val h = if (item != null && item.page != Item.DOCK) item.h else u
-                    val left = center.x - g.left - w * uw / 2
-                    val top = center.y - g.top - h * uh / 2
-                    val step = if (settings.subgrid) 1 else u
-                    tx = (Math.round(left / (uw * step)) * step).coerceIn(0, settings.columns * u - w)
-                    ty = (Math.round(top / (uh * step)) * step).coerceIn(0, settings.rows * u - h)
-                    cx = ((center.x - g.left) / uw).toInt()
-                    cy = ((center.y - g.top) / uh).toInt()
-                }
+            t ?: return
+            val ok = when {
+                t.folder != null && item != null -> Layout.dropOnto(item.id, t.folder.id)
+                t.folder != null && newApp != null -> Layout.dropAppOnto(newApp, t.folder.id)
+                else -> Layout.place(item?.id, newApp, t.page, t.x, t.y)
             }
-            val tp = targetPage ?: return
-            // Unter dem Finger liegt ein Symbol/Ordner -> Ordner bilden bzw. hinein
-            val occupant = Layout.itemAt(tp, cx, cy)?.takeIf { it.kind != Kind.WIDGET && it.id != item?.id }
-            if (item != null) {
-                when {
-                    occupant != null && item.kind != Kind.WIDGET -> Layout.dropOnto(item.id, occupant.id)
-                    !Layout.move(item.id, tp, tx, ty) -> Toast.makeText(this, "Dort ist kein Platz", Toast.LENGTH_SHORT).show()
-                }
-            } else if (newApp != null) {
-                when {
-                    occupant != null -> Layout.dropAppOnto(newApp, occupant.id)
-                    !Layout.addAppAt(newApp, tp, tx, ty) -> Layout.addApp(newApp, page)
-                }
+            if (!ok) {
+                if (newApp != null) Layout.addEntry(newApp, t.page.coerceAtLeast(0))
+                else Toast.makeText(this, "Dort ist kein Platz", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -668,7 +704,6 @@ class LauncherActivity : ComponentActivity() {
                 geometry.removeZone = Rect.Zero
                 geometry.uninstallZone = Rect.Zero
             }
-            DragGhost(drag)
 
             if (moveWidget != null) {
                 Banner("Tippe auf den neuen Platz (obere linke Ecke des Widgets)", "Abbrechen", { moveWidget = null }, { moveWidget = null },
@@ -700,8 +735,18 @@ class LauncherActivity : ComponentActivity() {
             folder?.let { f ->
                 val live = items.firstOrNull { it.id == f.id }
                 if (live == null || live.kind != Kind.FOLDER) folder = null
-                else FolderSheet(live, onDismiss = { folder = null }, onLaunch = { e -> folder = null; launchEntry(this@LauncherActivity, e) })
+                else FolderSheet(
+                    live, drag, onDismiss = { folder = null },
+                    onLaunch = { e -> folder = null; launchEntry(this@LauncherActivity, e) },
+                    onDropOutside = { e ->
+                        // aus dem Ordner auf den Startbildschirm gezogen
+                        Layout.removeFromFolder(live.id, e)
+                        folder = null
+                        drop()
+                    },
+                )
             }
+            DragGhost(drag)
             if (homeMenu) HomeMenu({ homeMenu = false }, onWidgets = { picker = true }, onSettings = ::openSettings)
             widgetMenu?.let { wm -> WidgetMenu(wm, { widgetMenu = null }, onResize = { resize = wm }) }
             if (picker) {

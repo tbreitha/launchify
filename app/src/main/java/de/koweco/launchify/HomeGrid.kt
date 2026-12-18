@@ -27,7 +27,12 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Text
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntOffsetAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -111,6 +116,13 @@ class DragState {
     var start = Offset.Zero
     val active get() = item != null || newApp != null
 
+    /** Vorschau beim Ziehen: Symbole weichen aus (id -> neue Stelle auf [planPage]); [hoverId] = Ordnerziel. */
+    var plan by mutableStateOf<Map<Long, Pair<Int, Int>>>(emptyMap())
+    var planPage by mutableIntStateOf(Int.MIN_VALUE)
+    var hoverId by mutableStateOf<Long?>(null)
+    /** true, solange innerhalb eines offenen Ordners gezogen wird. */
+    var suspended by mutableStateOf(false)
+
     fun begin(item: Item?, app: String?, rootPos: Offset, local: Offset, size: Size) {
         this.item = item
         this.newApp = app
@@ -123,6 +135,10 @@ class DragState {
     fun end() {
         item = null
         newApp = null
+        plan = emptyMap()
+        planPage = Int.MIN_VALUE
+        hoverId = null
+        suspended = false
     }
 }
 
@@ -209,21 +225,29 @@ fun ItemView(
     var bounds by remember { mutableStateOf(Rect.Zero) }
     val dragging = drag.item?.id == item.id
     val iconVersion by Apps.iconVersion.collectAsState()
+    // Gesten bleiben über Neuaufbauten bestehen -> immer den aktuellen Stand und die aktuelle Ablege-Funktion nutzen
+    val cur by rememberUpdatedState(item)
+    val dropNow by rememberUpdatedState(onDrop)
+    val tapNow by rememberUpdatedState(onTap)
+    val hovered = drag.hoverId == item.id
+    val scale by animateFloatAsState(if (hovered) 1.18f else 1f, label = "hover")
     Box(
         modifier
             .alpha(if (dragging) 0.25f else 1f)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .then(if (hovered) Modifier.clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.28f)) else Modifier)
             .onGloballyPositioned { pos = it.positionInRoot(); bounds = it.boundsInRoot() }
             .pointerInput(item.id, settings.desktopLock) {
-                if (settings.desktopLock) detectTapGestures(onTap = { onTap(item, bounds) }, onLongPress = { onLockedLongPress(item) })
-                else detectTapGestures(onTap = { onTap(item, bounds) })
+                if (settings.desktopLock) detectTapGestures(onTap = { tapNow(cur, bounds) }, onLongPress = { onLockedLongPress(cur) })
+                else detectTapGestures(onTap = { tapNow(cur, bounds) })
             }
             .pointerInput(item.id, "drag", settings.desktopLock) {
                 if (settings.desktopLock) return@pointerInput
                 detectDragGesturesAfterLongPress(
-                    onDragStart = { o -> drag.begin(item, null, pos, o, Size(size.width.toFloat(), size.height.toFloat())) },
+                    onDragStart = { o -> drag.begin(cur, null, pos, o, Size(size.width.toFloat(), size.height.toFloat())) },
                     onDrag = { change, amount -> change.consume(); drag.pointer += amount },
-                    onDragEnd = onDrop,
-                    onDragCancel = onDrop,
+                    onDragEnd = { dropNow() },
+                    onDragCancel = { dropNow() },
                 )
             },
         contentAlignment = Alignment.Center,
@@ -352,8 +376,13 @@ fun HomeGridPage(
         )
         val onPage = items.filter { it.page == page }
         // Widgets unten, Symbole darüber (Nova erlaubt Überlappen)
-        (onPage.filter { it.kind == Kind.WIDGET } + onPage.filter { it.kind != Kind.WIDGET }).forEach { item ->
-            val off = with(density) { IntOffset((unitW * item.x).roundToPx(), (unitH * item.y).roundToPx()) }
+        (onPage.filter { it.kind == Kind.WIDGET } + onPage.filter { it.kind != Kind.WIDGET }).forEach { item -> key(item.id) {
+            // Beim Ziehen: ausweichende Symbole an ihre Vorschau-Stelle gleiten lassen
+            val p = if (drag.planPage == page) drag.plan[item.id] else null
+            val px = p?.first ?: item.x
+            val py = p?.second ?: item.y
+            val target = with(density) { IntOffset((unitW * px).roundToPx(), (unitH * py).roundToPx()) }
+            val off by animateIntOffsetAsState(target, label = "reflow")
             if (item.kind == Kind.WIDGET) {
                 WidgetView(
                     item, (unitW * item.w).value, (unitH * item.h).value, onWidgetLongPress,
@@ -362,7 +391,7 @@ fun HomeGridPage(
             } else {
                 ItemView(item, iconSize, settings.showLabels, drag, onTap, onDrop, Modifier.offset { off }.size(unitW * item.w, unitH * item.h), settings, onLockedLongPress)
             }
-        }
+        } }
         onPage.firstOrNull { it.id == resizeId && it.kind == Kind.WIDGET }?.let { w ->
             ResizeFrame(w, settings, unitW, unitH, onResizeDone, onResizeDropRoot)
         }
@@ -393,7 +422,7 @@ fun Dock(
             Row(Modifier.fillMaxWidth()) {
                 for (i in 0 until settings.dockSize) {
                     val x = p * settings.dockSize + i
-                    val item = items.firstOrNull { it.page == Item.DOCK && it.x == x }
+                    val item = items.firstOrNull { it.page == Item.DOCK && (if (drag.planPage == Item.DOCK) drag.plan[it.id]?.first ?: it.x else it.x) == x }
                     Box(
                         Modifier.size(slot, height).then(
                             if (item == null) Modifier.pointerInput(x) { detectTapGestures(onLongPress = { onEmptyLongPress(x) }) } else Modifier,
@@ -452,9 +481,12 @@ fun DragGhost(drag: DragState) {
             item?.kind == Kind.FOLDER -> FolderIconView(item, iconSize, false)
             item?.kind == Kind.SHORTCUT && item.app != null && item.shortcut != null ->
                 AppIconView(Shortcuts.icon(context, item.app, item.shortcut), "", iconSize, false)
+            item == null && drag.newApp != null -> {
+                val e = drag.newApp!!
+                AppIconView(remember(e) { entryIcon(context, e) }, "", iconSize, false)
+            }
             else -> {
-                val key = item?.app ?: drag.newApp
-                val app = key?.let { Apps.find(it) }
+                val app = item?.app?.let { Apps.find(it) }
                 AppIconView(app?.let { Apps.icon(it) }, app?.label ?: "", iconSize, false)
             }
         }

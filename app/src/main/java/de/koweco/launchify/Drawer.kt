@@ -158,6 +158,7 @@ private fun DrawerIcon(
 ) {
     var pos by remember { mutableStateOf(Offset.Zero) }
     val iconSize = (52 * settings.drawerIconScale).dp
+    val dropNow by androidx.compose.runtime.rememberUpdatedState(onDrop)
     Column(
         Modifier
             .padding(vertical = 10.dp)
@@ -171,7 +172,7 @@ private fun DrawerIcon(
                     },
                     onDrag = { change, amount -> change.consume(); drag.pointer += amount },
                     onDragEnd = {
-                        if ((drag.pointer - drag.start).getDistance() < 24f) { drag.end(); onMenu(app) } else onDrop()
+                        if ((drag.pointer - drag.start).getDistance() < 24f) { drag.end(); onMenu(app) } else dropNow()
                     },
                     onDragCancel = { drag.end() },
                 )

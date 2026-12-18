@@ -221,11 +221,83 @@ object Layout {
         return true
     }
 
+    /**
+     * Wer muss ausweichen, damit ein Element (w×h) an (x, y) passt? Ergebnis id -> neue Stelle; leer = Platz ist frei,
+     * null = geht nicht (z. B. Widget im Weg, Seite voll). [ignore] = das gezogene Element (sein alter Platz gilt als frei).
+     */
+    fun plan(ignore: Long?, page: Int, x: Int, y: Int, w: Int, h: Int): Map<Long, Pair<Int, Int>>? {
+        val others = _items.value.filter { it.page == page && it.id != ignore }
+        if (page == Item.DOCK) {
+            if (x !in 0 until dockSlots()) return null
+            val occ = others.firstOrNull { it.x == x } ?: return emptyMap()
+            val used = others.map { it.x }.toSet() + x
+            val per = Prefs.settings.value.dockSize.coerceAtLeast(1)
+            val free = (0 until dockSlots()).filter { it !in used }
+                .minByOrNull { (if (it / per == x / per) 0 else 1000) + kotlin.math.abs(it - x) } ?: return null
+            return mapOf(occ.id to (free to 0))
+        }
+        if (x < 0 || y < 0 || x + w > cols() || y + h > rows()) return null
+        // Widgets bleiben liegen; Symbole dürfen wie bei Nova darüber liegen
+        val hit = others.filter { it.kind != Kind.WIDGET && it.overlaps(x, y, w, h) }
+        if (hit.isEmpty()) return emptyMap()
+        // Belegung nachbilden: alles außer den Verdrängten + das abgelegte Element
+        val taken = (others.filter { it !in hit }.map { intArrayOf(it.x, it.y, it.w, it.h) } + listOf(intArrayOf(x, y, w, h))).toMutableList()
+        fun free(px: Int, py: Int, pw: Int, ph: Int) = taken.none { r -> px < r[0] + r[2] && px + pw > r[0] && py < r[1] + r[3] && py + ph > r[1] }
+        val result = HashMap<Long, Pair<Int, Int>>()
+        for (o in hit.sortedBy { it.y * 1000 + it.x }) {
+            // nächster freier Platz, gleiche Zeile bevorzugt; erst ganze Zellen, dann Feinraster
+            val spots = ArrayList<Pair<Int, Int>>()
+            for (step in listOf(U, 1)) {
+                for (py in 0..rows() - o.h) for (px in 0..cols() - o.w) {
+                    if (step == U && (px % U != o.x % U || py % U != o.y % U)) continue
+                    if (free(px, py, o.w, o.h)) spots += px to py
+                }
+                if (spots.isNotEmpty()) break
+            }
+            val best = spots.minByOrNull { (px, py) -> val dx = px - o.x; val dy = py - o.y; dx * dx + 4 * dy * dy } ?: return null
+            result[o.id] = best
+            taken += intArrayOf(best.first, best.second, o.w, o.h)
+        }
+        return result
+    }
+
+    /** Neues Element aus einem Ordnereintrag bzw. App-Schlüssel. */
+    private fun entryItem(entry: String, page: Int): Item {
+        val sc = Shortcuts.parse(entry)
+        return if (sc != null) Item(newId(), Kind.SHORTCUT, page, 0, 0, app = sc.pkg, shortcut = sc.id, label = sc.label)
+        else Item(newId(), Kind.APP, page, 0, 0, app = entry)
+    }
+
+    /** Eintrag im Ordner an eine andere Stelle schieben. */
+    fun reorderFolder(id: Long, entry: String, index: Int) = save(_items.value.map { f ->
+        if (f.id != id || entry !in f.apps) f
+        else f.copy(apps = (f.apps - entry).toMutableList().apply { add(index.coerceIn(0, size), entry) })
+    })
+
+    /** Ablegen mit Ausweichen: vorhandenes Element [id] oder neue App [newApp] an (x, y); andere rücken wie in [plan]. */
+    fun place(id: Long?, newApp: String?, page: Int, x: Int, y: Int): Boolean {
+        val item = id?.let { i -> _items.value.firstOrNull { it.id == i } }
+            ?: newApp?.let { entryItem(it, page) } ?: return false
+        if (page == Item.DOCK && item.kind == Kind.WIDGET && (item.w > U || item.h > U)) return false
+        val (w, h) = if (page == Item.DOCK || item.page == Item.DOCK) U to U else item.w to item.h
+        val plan = plan(id, page, x, y, w, h) ?: return false
+        val moved = item.copy(page = page, x = x, y = if (page == Item.DOCK) 0 else y, w = w, h = h)
+        val list = _items.value.map { o ->
+            when {
+                o.id == item.id -> moved
+                o.page == page && plan[o.id] != null -> plan.getValue(o.id).let { (nx, ny) -> o.copy(x = nx, y = ny) }
+                else -> o
+            }
+        }
+        save(if (id == null) list + moved else list)
+        return true
+    }
+
     /** Element [id] auf das Element [targetId] fallen lassen: neuer Ordner bzw. in den Ordner. */
     fun dropOnto(id: Long, targetId: Long): Boolean {
         val item = _items.value.firstOrNull { it.id == id } ?: return false
         val target = _items.value.firstOrNull { it.id == targetId } ?: return false
-        if (item.id == target.id || item.kind == Kind.WIDGET || target.kind == Kind.WIDGET) return false
+        if (item.id == target.id || item.kind == Kind.WIDGET || item.kind == Kind.FOLDER || target.kind == Kind.WIDGET) return false
         val moving = if (item.kind == Kind.FOLDER) item.apps else listOfNotNull(item.asEntry())
         val merged = when (target.kind) {
             Kind.FOLDER -> target.copy(apps = (target.apps + moving).distinct())

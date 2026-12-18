@@ -49,6 +49,12 @@ import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material.icons.outlined.HomeWork
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,9 +82,9 @@ val sheetSecondary = Color(0xFF9AA0A6)
 
 /** Abgedunkelter Hintergrund; Tippen daneben schließt. */
 @Composable
-fun Scrim(onDismiss: () -> Unit, content: @Composable BoxScope.() -> Unit) {
+fun Scrim(onDismiss: () -> Unit, dim: Boolean = true, content: @Composable BoxScope.() -> Unit) {
     Box(
-        Modifier.fillMaxSize().background(Color(0x99000000)).pointerInput(Unit) { detectTapGestures { onDismiss() } },
+        Modifier.fillMaxSize().background(if (dim) Color(0x99000000) else Color.Transparent).pointerInput(Unit) { detectTapGestures { onDismiss() } },
         content = content,
     )
 }
@@ -233,11 +239,31 @@ fun WidgetMenu(item: Item, onDismiss: () -> Unit, onResize: () -> Unit) {
 
 /** Geöffneter Ordner: Name zum Umbenennen, Apps/Verknüpfungen im Raster. */
 @Composable
-fun FolderSheet(item: Item, onDismiss: () -> Unit, onLaunch: (String) -> Unit) {
+fun FolderSheet(item: Item, drag: DragState, onDismiss: () -> Unit, onLaunch: (String) -> Unit, onDropOutside: (String) -> Unit = {}) {
     val context = LocalContext.current
     var name by remember(item.id) { mutableStateOf(item.label) }
     var menuFor by remember { mutableStateOf<String?>(null) }
-    Scrim({ Layout.renameFolder(item.id, name.ifBlank { "Ordner" }); onDismiss() }) {
+    // Ziehen: im Ordner umsortieren, aus dem Fenster hinaus = auf den Startbildschirm
+    var panel by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    val cells = remember { HashMap<String, androidx.compose.ui.geometry.Rect>() }
+    val dragging = drag.newApp?.takeIf { drag.suspended || drag.active }
+    val outside = dragging != null && !drag.suspended
+    val cur by androidx.compose.runtime.rememberUpdatedState(item)
+    val outsideNow by androidx.compose.runtime.rememberUpdatedState(onDropOutside)
+    LaunchedEffect(dragging) {
+        while (drag.active && drag.newApp != null) {
+            val p = drag.pointer
+            val inside = panel.contains(p)
+            if (drag.suspended && !inside) drag.suspended = false
+            if (drag.suspended) {
+                val e = drag.newApp ?: break
+                val target = cells.entries.firstOrNull { it.key != e && it.value.contains(p) }?.key
+                if (target != null) Layout.reorderFolder(cur.id, e, cur.apps.indexOf(target))
+            }
+            kotlinx.coroutines.delay(50)
+        }
+    }
+    Scrim({ Layout.renameFolder(item.id, name.ifBlank { "Ordner" }); onDismiss() }, dim = !outside) {
         // Ordnerfenster so hoch wie nötig, bis fast zur Bildschirmhöhe – Scrollen erst, wenn es wirklich nicht passt
         val maxGrid = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp - 220.dp).coerceAtLeast(240.dp)
         Column(
@@ -248,6 +274,8 @@ fun FolderSheet(item: Item, onDismiss: () -> Unit, onLaunch: (String) -> Unit) {
                 .padding(horizontal = 24.dp, vertical = 12.dp)
                 .widthIn(max = 420.dp)
                 .fillMaxWidth()
+                .alpha(if (outside) 0f else 1f)
+                .onGloballyPositioned { panel = it.boundsInRoot() }
                 .clip(RoundedCornerShape(28.dp))
                 .background(Color(0xFF202327).copy(alpha = Prefs.settings.value.folderOpacity))
                 .clickable(MutableInteractionSource(), null) {}
@@ -265,10 +293,32 @@ fun FolderSheet(item: Item, onDismiss: () -> Unit, onLaunch: (String) -> Unit) {
             val entries = item.apps.filter { Shortcuts.parse(it) != null || Apps.find(it) != null }
             LazyVerticalGrid(GridCells.Fixed(Prefs.settings.value.folderColumns), modifier = Modifier.heightIn(max = maxGrid)) {
                 itemsIndexed(entries, key = { _, e -> e }) { _, e ->
+                    var pos by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
                     Column(
-                        Modifier.padding(vertical = 8.dp).pointerInput(e) {
-                            detectTapGestures(onTap = { onLaunch(e) }, onLongPress = { menuFor = e })
-                        },
+                        Modifier
+                            .animateItem()
+                            .alpha(if (drag.newApp == e) 0.25f else 1f)
+                            .onGloballyPositioned { pos = it.positionInRoot(); cells[e] = it.boundsInRoot() }
+                            .padding(vertical = 8.dp)
+                            .pointerInput(e) { detectTapGestures(onTap = { onLaunch(e) }) }
+                            .pointerInput(e, "drag") {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = { o ->
+                                        drag.begin(null, e, pos, o, androidx.compose.ui.geometry.Size(size.width.toFloat(), size.height.toFloat()))
+                                        drag.suspended = true
+                                    },
+                                    onDrag = { c, d -> c.consume(); drag.pointer += d },
+                                    onDragEnd = {
+                                        val moved = (drag.pointer - drag.start).getDistance() > 24f
+                                        when {
+                                            !moved -> { drag.end(); menuFor = e }
+                                            drag.suspended -> drag.end()
+                                            else -> outsideNow(e)
+                                        }
+                                    },
+                                    onDragCancel = { drag.end() },
+                                )
+                            },
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         val icon = remember(e) { entryIcon(context, e) }

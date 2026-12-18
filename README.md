@@ -19,7 +19,8 @@ Sister projects: [Musify – internet radio for Android Auto](https://github.com
 - **Home screen:** grid with columns/rows of your choice and an optional **subgrid** (half cells, like Nova), several
   pages, dock with up to three pages, search bar (top, above the dock or off), page dots, margins, lockable layout,
   new apps added automatically if you like.
-- **Apps, folders, shortcuts:** drag and drop, drop an app onto another to make a folder, app shortcuts on long press
+- **Apps, folders, shortcuts:** drag and drop – icons make room like in Nova, drop an app onto the centre of another to
+  make a folder, drag apps inside a folder to reorder or out onto the home screen, app shortcuts on long press
   (e.g. “new message”), pinned shortcuts such as a contact or ChatGPT voice mode. **Edit** name and icon: suggestions from
   every installed icon pack, a whole pack with search, or another app's icon.
 - **Widgets:** add, configure, **resize with a frame and four handles**, move, “fill” (edge to edge) – overlapping
@@ -64,7 +65,8 @@ Schritt übernehmen.
 - **Startbildschirm:** Spalten und Zeilen frei wählbar, **Feinraster** (halbe Zellen wie bei Nova), mehrere Seiten,
   Dock mit bis zu drei Seiten, Suchleiste (oben, über dem Dock oder aus), Seitenpunkte, Ränder, Layout sperren, neue
   Apps auf Wunsch automatisch hinzufügen.
-- **Apps, Ordner, Verknüpfungen:** Verschieben per Halten und Ziehen, App auf App ergibt einen Ordner, App-Verknüpfungen
+- **Apps, Ordner, Verknüpfungen:** Verschieben per Halten und Ziehen – Symbole machen Platz wie bei Nova, App mittig auf
+  App ergibt einen Ordner, im Ordner umsortieren oder herausziehen auf den Startbildschirm, App-Verknüpfungen
   beim langen Drücken, angeheftete Verknüpfungen (z. B. Kontakt, ChatGPT-Sprachmodus). **Bearbeiten** von Name und
   Symbol: Vorschläge aus allen installierten Symbolpaketen, ganzes Paket mit Suche oder das Symbol einer anderen App.
 - **Widgets:** hinzufügen, einstellen, **Größe ändern mit Rahmen und vier Griffpunkten**, verschieben, „Füllung“ (bis
