@@ -22,7 +22,7 @@ Sister projects: [Musify – internet radio for Android Auto](https://github.com
   the right edge, icons keep a sensible size, the app drawer shows more columns and the news feed stays readable.
 - **Apps, folders, shortcuts:** drag and drop – icons move aside to make room, drop an app onto the centre of another to
   make a folder, drag apps inside a folder to reorder or out onto the home screen, app shortcuts on long press
-  (e.g. “new message”), pinned shortcuts such as a contact or ChatGPT voice mode. **Edit** name and icon: suggestions from
+  (e.g. “new message”) – tap ＋ to place one on the home screen, pinned shortcuts such as a contact or ChatGPT voice mode. **Edit** name and icon: suggestions from
   every installed icon pack, a whole pack with search, or another app's icon.
 - **Widgets:** add, configure, **resize with a frame and four handles**, move, “fill” (edge to edge), widgets may
   overlap. Shortcut widgets such as **direct dial / direct message** for contacts, also straight into the
@@ -70,7 +70,7 @@ Nova Launcher übernehmen.
   News-Feed bleibt gut lesbar.
 - **Apps, Ordner, Verknüpfungen:** Verschieben per Halten und Ziehen – Symbole weichen aus und machen Platz, App mittig auf
   App ergibt einen Ordner, im Ordner umsortieren oder herausziehen auf den Startbildschirm, App-Verknüpfungen
-  beim langen Drücken, angeheftete Verknüpfungen (z. B. Kontakt, ChatGPT-Sprachmodus). **Bearbeiten** von Name und
+  beim langen Drücken (mit ＋ als eigenes Symbol auf den Startbildschirm), angeheftete Verknüpfungen (z. B. Kontakt, ChatGPT-Sprachmodus). **Bearbeiten** von Name und
   Symbol: Vorschläge aus allen installierten Symbolpaketen, ganzes Paket mit Suche oder das Symbol einer anderen App.
 - **Widgets:** hinzufügen, einstellen, **Größe ändern mit Rahmen und vier Griffpunkten**, verschieben, „Füllung“ (bis
   an den Rand), Widgets dürfen sich überlappen. Verknüpfungs-Widgets wie **Direktwahl/Direktnachricht** für Kontakte,

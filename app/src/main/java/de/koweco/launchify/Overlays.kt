@@ -146,6 +146,7 @@ fun AppMenu(
     onAddHome: (() -> Unit)?,
     onRemove: (() -> Unit)?,
     onEdit: (() -> Unit)? = null,
+    onAddShortcut: ((ShortcutInfo) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val list = remember(app.key) { shortcuts(context, app) }
@@ -169,7 +170,14 @@ fun AppMenu(
             ) {
                 if (icon != null) Image(icon, null, Modifier.size(24.dp)) else Spacer(Modifier.size(24.dp))
                 Spacer(Modifier.width(16.dp))
-                Text((si.shortLabel ?: si.longLabel ?: "").toString(), color = sheetText, fontSize = 16.sp)
+                Text((si.shortLabel ?: si.longLabel ?: "").toString(), color = sheetText, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                // Verknüpfung als eigenes Symbol auf den Startbildschirm (danach per Ziehen an den Wunschplatz, auch ins Dock)
+                onAddShortcut?.let { add ->
+                    Box(
+                        Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).clickable { onDismiss(); add(si) },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Outlined.Add, "Zum Startbildschirm", tint = sheetSecondary) }
+                }
             }
         }
         if (list.isNotEmpty()) Spacer(Modifier.height(4.dp).fillMaxWidth().background(Color(0x22FFFFFF)))

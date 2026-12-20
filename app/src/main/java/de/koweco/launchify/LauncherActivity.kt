@@ -757,6 +757,13 @@ class LauncherActivity : ComponentActivity() {
                     onAddHome = if (menuItem == null) ({ Layout.addApp(ma.key, currentHome) }) else null,
                     onRemove = menuItem?.let { it2 -> { Layout.remove(it2.id) } },
                     onEdit = menuItem?.let { it2 -> { editItem = it2 } },
+                    onAddShortcut = if (settings.desktopLock) null else ({ si ->
+                        val label = (si.shortLabel ?: si.longLabel ?: "").toString()
+                        if (Layout.addShortcut(si.`package`, si.id, label, currentHome)) {
+                            Shortcuts.pinAll(this@LauncherActivity)
+                            Toast.makeText(this@LauncherActivity, "„$label“ zum Startbildschirm hinzugefügt", Toast.LENGTH_SHORT).show()
+                        } else Toast.makeText(this@LauncherActivity, "Auf dieser Seite ist kein Platz", Toast.LENGTH_SHORT).show()
+                    }),
                 )
             } else menuItem?.let { mi ->
                 // Verknüpfung bzw. App nicht mehr installiert
