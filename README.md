@@ -11,8 +11,7 @@ layout can be imported from a Nova Launcher backup.
 
 **Download:** [latest release](https://github.com/tbreitha/launchify/releases/latest) (`Launchify-<version>.apk`) ·
 Sister projects: [Musify – internet radio for Android Auto](https://github.com/tbreitha/musify) ·
-[Homeify – Home Assistant in Android Auto](https://github.com/tbreitha/homeify) ·
-[Watchify – IPTV & Jellyfin for Android Auto](https://github.com/tbreitha/watchify-aa)
+[Homeify – Home Assistant in Android Auto](https://github.com/tbreitha/homeify)
 
 ## About (English)
 
